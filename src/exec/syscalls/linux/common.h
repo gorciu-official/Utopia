@@ -130,9 +130,26 @@ struct winsize {
 
 #define AT_FDCWD -100
 #define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_REMOVEDIR 0x200
+
+#define F_DUPFD         0
+#define F_GETFD         1
+#define F_SETFD         2
+#define F_GETFL         3
+#define F_SETFL         4
+#define F_SETPIPE_SZ    1031
+#define F_GETPIPE_SZ    1032
+#define F_DUPFD_CLOEXEC 1030
+#define FD_CLOEXEC      1
 
 #define EPERM        1
 #define ENOENT       2
+#define EAGAIN       11
+#define EBUSY        16
+#define EISDIR       21
+#define ENOTEMPTY    39
+#define ESPIPE       29
+#define EPIPE        32
 #define EIO          5
 #define ESRCH        3
 #define EINTR        4

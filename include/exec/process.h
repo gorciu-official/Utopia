@@ -45,6 +45,10 @@ typedef struct process {
 
 void process_init(void);
 
+void fd_entry_ref(file_desc_t* fd);
+void fd_entry_release(file_desc_t* fd);
+void process_close_cloexec_fds(process_t* proc);
+
 process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack);
 void process_terminate(process_t* proc);
 

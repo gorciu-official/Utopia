@@ -74,13 +74,44 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
     return proc;
 }
 
+void fd_entry_ref(file_desc_t* fd) {
+    if (!fd || !fd->used || !fd->vnode) return;
+    if (fd->vnode->ops && fd->vnode->ops->ref)
+        fd->vnode->ops->ref(fd->vnode);
+}
+
+void fd_entry_release(file_desc_t* fd) {
+    if (!fd || !fd->used) return;
+
+    vnode_t* node = fd->vnode;
+
+    fd->vnode = NULL;
+    fd->offset = 0;
+    fd->flags = 0;
+    fd->used = false;
+    fd->path[0] = '\0';
+
+    if (node && node->ops && node->ops->release)
+        node->ops->release(node);
+}
+
+void process_close_cloexec_fds(process_t* proc) {
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++) {
+        if (proc->fds[i].used && (proc->fds[i].flags & O_CLOEXEC))
+            fd_entry_release(&proc->fds[i]);
+    }
+}
+
 void process_terminate(process_t* proc) {
     if (!proc) return;
 
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++) {
-        proc->fds[i].used = false;
-        proc->fds[i].vnode = NULL;
-        proc->fds[i].path[0] = '\0';
+        if (proc->fds[i].used) {
+            fd_entry_release(&proc->fds[i]);
+        } else {
+            proc->fds[i].vnode = NULL;
+            proc->fds[i].path[0] = '\0';
+        }
     }
 
     if (proc->main_thread) {
@@ -267,6 +298,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     child->mmap_current  = parent->mmap_current;
     child->syscall_conv  = parent->syscall_conv;
     memcpy(child->fds, parent->fds, sizeof(child->fds));
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+        fd_entry_ref(&child->fds[i]);
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
 
     uint64_t fs_base = parent_thread->fs_base;
@@ -324,6 +357,8 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     free_page_table(old_pt);
     vm_page_list_free(&proc->owned_pages);
     thread_stack_release(old_stack);
+
+    process_close_cloexec_fds(proc);
 
     proc->owned_pages = prepared->pages;
     thread->stacks.main = prepared->stack;

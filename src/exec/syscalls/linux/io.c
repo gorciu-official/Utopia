@@ -2,6 +2,7 @@
 #include <constants.h>
 
 #include <fs/filesystem.h>
+#include <fs/pipe.h>
 #include <drivers/keyboard.h>
 #include <drivers/framebuffer.h>
 
@@ -30,11 +31,11 @@ static size_t do_read(process_t* process, int fd, char* buf, size_t count, uintp
         return -EBADF;
     }
 
-    if (fd == 0) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (!vnode && fd == 0) {
         return keyboard_read(buf, count);
     }
-
-    vnode_t* vnode = process->fds[fd].vnode;
     if (!vnode) return -EBADF;
 
     if (vnode->type == VNODE_TYPE_DIR) {
@@ -65,12 +66,12 @@ static uintptr_t do_write(process_t* process, void* data, uintptr_t len, int fd)
         return -EBADF;
     }
 
-    if (fd == 1 || fd == 2) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (!vnode && (fd == 1 || fd == 2)) {
         user_print(data, len);
         return len;
     }
-
-    vnode_t* vnode = process->fds[fd].vnode;
     if (!vnode) return -EBADF;
 
     if (vnode->type == VNODE_TYPE_DIR) {
@@ -342,20 +343,80 @@ SYSCALL_DEFINE_LINUX(close_range) {
     if (flags & ~(uint64_t)(CLOSE_RANGE_UNSHARE | CLOSE_RANGE_CLOEXEC)) return SCRC(-EINVAL);
     if (first > last) return SCRC(-EINVAL);
 
-    if (flags & CLOSE_RANGE_CLOEXEC) return SCRC(0);
-
+    if (first >= MAX_FILES_PER_PROCESS) return SCRC(0);
     if (last >= MAX_FILES_PER_PROCESS) last = MAX_FILES_PER_PROCESS - 1;
 
     for (uint64_t fd = first; fd <= last; fd++) {
         if (!process->fds[fd].used) continue;
-        process->fds[fd].vnode = NULL;
-        process->fds[fd].offset = 0;
-        process->fds[fd].flags = 0;
-        process->fds[fd].used = false;
-        process->fds[fd].path[0] = '\0';
+
+        if (flags & CLOSE_RANGE_CLOEXEC) {
+            process->fds[fd].flags |= O_CLOEXEC;
+            continue;
+        }
+
+        fd_entry_release(&process->fds[fd]);
     }
 
     return SCRC(0);
+}
+
+#define PIPE2_VALID_FLAGS (O_CLOEXEC | O_NONBLOCK | O_DIRECT)
+
+static int do_pipe(process_t* process, int* ufds, int flags) {
+    if (flags & ~PIPE2_VALID_FLAGS) return -EINVAL;
+    if (!ufds || !user_range_ok((uint64_t)(uintptr_t)ufds, 2 * sizeof(int))) return -EFAULT;
+
+    int slot[2] = { -1, -1 };
+    int found = 0;
+    for (int i = 0; i < MAX_FILES_PER_PROCESS && found < 2; i++) {
+        if (!process->fds[i].used) slot[found++] = i;
+    }
+    if (found < 2) return -EMFILE;
+
+    vnode_t* rnode = NULL;
+    vnode_t* wnode = NULL;
+    int err = pipe_create(&rnode, &wnode, !!(flags & O_NONBLOCK));
+    if (err) return err;
+
+    int out[2] = { slot[0], slot[1] };
+    if (copy_to_user(process, ufds, out, sizeof(out)) != 0) {
+        rnode->ops->release(rnode);
+        wnode->ops->release(wnode);
+        return -EFAULT;
+    }
+
+    int fdflags = flags & (O_CLOEXEC | O_NONBLOCK);
+
+    file_desc_t* r = &process->fds[slot[0]];
+    r->vnode = rnode;
+    r->offset = 0;
+    r->flags = O_RDONLY | fdflags;
+    r->path[0] = '\0';
+    r->used = true;
+
+    file_desc_t* w = &process->fds[slot[1]];
+    w->vnode = wnode;
+    w->offset = 0;
+    w->flags = O_WRONLY | fdflags;
+    w->path[0] = '\0';
+    w->used = true;
+
+    dprintk("Syscall", "pipe2 -> read fd %d, write fd %d, flags %p", slot[0], slot[1], (uint64_t)flags);
+    return 0;
+}
+
+SYSCALL_DEFINE_LINUX(pipe2) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_pipe(process, (int*)regs->arg1, (int)regs->arg2));
+}
+
+SYSCALL_DEFINE_LINUX(pipe) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_pipe(process, (int*)regs->arg1, 0));
 }
 
 SYSCALL_DEFINE_LINUX(sync) {

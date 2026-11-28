@@ -580,8 +580,9 @@ int vfs_open(const char* path, int flags, vnode_t** result) {
         }
 
         vnode_t* new_node = NULL;
-        if (parent_node->ops->create(parent_node, filename, &new_node) != 0) {
-            return -5; // -EIO
+        int create_res = parent_node->ops->create(parent_node, filename, &new_node);
+        if (create_res != 0) {
+            return (create_res < -1) ? create_res : -5;
         }
 
         *result = new_node;
@@ -591,6 +592,55 @@ int vfs_open(const char* path, int flags, vnode_t** result) {
     return -2; // -ENOENT
 }
 
+
+int vfs_unlink(const char* path, bool rmdir) {
+    if (!path || !path[0]) {
+        return -2; // -ENOENT
+    }
+
+    char norm[PATH_MAX];
+    if (vfs_normalize_path(path, norm) != 0) {
+        return -22; // -EINVAL
+    }
+
+    if (strcmp(norm, "/") == 0) {
+        return -16; // -EBUSY
+    }
+
+    for (uint32_t i = 0; i < g_static_node_count; i++) {
+        if (strcmp(g_static_nodes[i].path, norm) == 0) {
+            return -16; // -EBUSY
+        }
+    }
+
+    vnode_t* node = NULL;
+    if (vfs_lookup(norm, &node) != 0 || !node) {
+        return -2; // -ENOENT
+    }
+
+    if (node->mount && node->mount->root == node) {
+        return -16; // -EBUSY
+    }
+
+    char parent_path[PATH_MAX];
+    char name[128];
+    if (vfs_split_path(norm, parent_path, name) != 0 || name[0] == '\0') {
+        return -2; // -ENOENT
+    }
+
+    vnode_t* parent = NULL;
+    if (vfs_lookup(parent_path, &parent) != 0 || !parent) {
+        return -2; // -ENOENT
+    }
+    if (parent->type != VNODE_TYPE_DIR) {
+        return -20; // -ENOTDIR
+    }
+    if (!parent->ops || !parent->ops->unlink) {
+        return -30; // -EROFS
+    }
+
+    return parent->ops->unlink(parent, name, rmdir);
+}
 
 int vfs_mkdir(const char* path) {
     if (!path || !path[0]) {

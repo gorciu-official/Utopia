@@ -197,7 +197,7 @@ SYSCALL_DEFINE_LINUX(mmap) {
             return SCRC(-EBADF);
 
         node = process->fds[fd].vnode;
-        if (node->type == VNODE_TYPE_DIR || !node->ops || !node->ops->read)
+        if (node->type == VNODE_TYPE_DIR || node->type == VNODE_TYPE_FIFO || !node->ops || !node->ops->read)
             return SCRC(-ENODEV);
     }
 
