@@ -13,7 +13,7 @@
 #define O_NONBLOCK  0x0800
 #define O_DIRECTORY 0x10000
 #define O_DIRECT    0x4000
-#define O_CLOEXEC   0x80000   
+#define O_CLOEXEC   0x80000
 
 #define VFS_PATH_MAX     256
 

@@ -20,22 +20,22 @@
 
 typedef struct pipe {
     spinlock_t   lock;
-    wait_queue_t wq; 
+    wait_queue_t wq;
 
     uint8_t*     buf;
     size_t       head;
-    size_t       count; 
+    size_t       count;
 
     int          readers;
     int          writers;
 } pipe_t;
 
 typedef struct pipe_end {
-    vnode_t  vnode; 
+    vnode_t  vnode;
     pipe_t*  pipe;
     bool     is_write;
-    bool     nonblock; 
-    int      refs;    
+    bool     nonblock;
+    int      refs;
 } pipe_end_t;
 
 static const vnode_ops_t pipe_ops;
@@ -131,13 +131,13 @@ static void pipe_release(vnode_t* node) {
 }
 
 static int pipe_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset, uint64_t* bytes_read) {
-    (void)offset; 
+    (void)offset;
 
     pipe_end_t* e = end_of(node);
     pipe_t* p = e->pipe;
     *bytes_read = 0;
 
-    if (e->is_write) return -9; 
+    if (e->is_write) return -9;
     if (size == 0) return 0;
 
     for (;;) {
@@ -156,7 +156,7 @@ static int pipe_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset
             p->count -= n;
             pipe_unlock(p, irq);
 
-            scheduler_wake_all(&p->wq); 
+            scheduler_wake_all(&p->wq);
             *bytes_read = n;
             return 0;
         }
@@ -164,7 +164,7 @@ static int pipe_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset
         bool eof = (p->writers == 0);
         pipe_unlock(p, irq);
 
-        if (eof) return 0;    
+        if (eof) return 0;
         if (e->nonblock) return -PIPE_EAGAIN;
 
         scheduler_wait(&p->wq, seq);
@@ -180,7 +180,7 @@ static int pipe_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t
     uint64_t done = 0;
     *bytes_written = 0;
 
-    if (!e->is_write) return -9; 
+    if (!e->is_write) return -9;
     if (size == 0) return 0;
 
     size_t need = size <= PIPE_ATOMIC_MAX ? (size_t)size : 1;
@@ -210,7 +210,7 @@ static int pipe_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t
 
             done += n;
             *bytes_written = done;
-            scheduler_wake_all(&p->wq); 
+            scheduler_wake_all(&p->wq);
             continue;
         }
         pipe_unlock(p, irq);

@@ -5,7 +5,10 @@ set -e
 # Let's ensure you do not have ugly spaces at the end of files as they
 # are so easy to add accidentally.
 git diff --name-only --diff-filter=d -z HEAD -- '*.mk' '*.rs' '*.h' '*.c' '*.asm' |
-  xargs -0 -r sed -i 's/[[:blank:]]*$//'
+while IFS= read -r -d '' file; do
+    sed -i 's/[[:blank:]]*$//' "$file"
+    git add -- "$file"
+done
 
 # At least ensure that it compiles for the host architecture.
 # Given huge differences in cross-toolchain across different configurations,
