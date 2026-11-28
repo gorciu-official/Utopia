@@ -74,7 +74,7 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
             break;
         }
 
-        if (IS_PLIC_INTERRUPT(cause))
+        if (irq)
             plic_complete(irq);
     }
 

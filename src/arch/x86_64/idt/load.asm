@@ -143,7 +143,6 @@ isr_common:
     add rsp, 16
     iretq
 
-; Spurious LAPIC interrupt: no EOI, no register state touched.
 isr_spurious:
     iretq
 
