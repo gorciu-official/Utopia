@@ -78,7 +78,7 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.S include/config.h
 
 $(RUST_ARCHIVE): $(SRC_DIR)/rust/Cargo.toml $(SRC_DIR)/rust/Cargo.lock $(RUST_SOURCES)
 	@echo -e "\033[1;36m[*]\033[0m Building Rust static library for $(RUST_TARGET)"
-	+@cd $(SRC_DIR)/rust && \
+	@cd $(SRC_DIR)/rust && \
 	RUSTFLAGS="$(RUSTFLAGS)" \
 	CARGO_PROFILE_RELEASE_OPT_LEVEL="$(CARGO_OPT)" \
 	CARGO_PROFILE_RELEASE_LTO="$(CARGO_LTO)" \
