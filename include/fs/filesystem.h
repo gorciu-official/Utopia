@@ -20,6 +20,7 @@
 #define VFS_AT_FDCWD     (-100)
 
 #define VFS_EIO           5
+#define VFS_EFAULT       14
 #define VFS_ENOMEM        12
 #define VFS_EBUSY         16
 #define VFS_ENODEV        19
@@ -27,6 +28,10 @@
 #define VFS_ENOENT        2
 #define VFS_EBADF         9
 #define VFS_EINVAL        22
+#define VFS_ENOTTY        25
+#define VFS_EFBIG         27
+#define VFS_ENOSPC        28
+#define VFS_EACCES        13
 #define VFS_ERANGE        34
 #define VFS_ENAMETOOLONG  36
 #define VFS_ENOSYS        38
@@ -54,6 +59,7 @@ typedef enum {
 } vnode_type_t;
 
 struct vnode;
+struct process;
 
 typedef struct vfs_dirent {
     uint64_t ino;
@@ -73,6 +79,8 @@ typedef struct vnode_ops {
     void (*ref)(struct vnode *node);
     void (*release)(struct vnode *node);
     short (*poll)(struct vnode *node, short events);
+    int (*ioctl)(struct vnode *node, struct process *proc, unsigned long cmd, void *arg);
+    int (*mmap)(struct vnode *node, uint64_t offset, uint64_t length, uint64_t *phys_out);
 } vnode_ops_t;
 
 typedef struct vnode {

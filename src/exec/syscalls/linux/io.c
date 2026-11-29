@@ -251,8 +251,15 @@ SYSCALL_DEFINE_LINUX(ioctl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
+    int fd = (int)regs->arg1;
     unsigned long cmd = regs->arg2;
     void* arg = (void*)regs->arg3;
+
+    if (fd >= 0 && fd < MAX_FILES_PER_PROCESS && process->fds[fd].used) {
+        vnode_t* node = process->fds[fd].vnode;
+        if (node && node->ops && node->ops->ioctl)
+            return SCRC(node->ops->ioctl(node, process, cmd, arg));
+    }
 
     if (cmd == TCSETS) {
         struct termios tos;
@@ -270,6 +277,18 @@ SYSCALL_DEFINE_LINUX(ioctl) {
             return SCRC(-EFAULT);
     } else if (cmd == TIOCSPGRP) {
         /* no-op for now */
+    } else if (cmd == KDSETMODE) {
+        /* the argument is the mode itself, not a pointer */
+        if ((uint64_t)arg == KD_GRAPHICS)
+            framebuffer_set_graphics(true, process->pid);
+        else if ((uint64_t)arg == KD_TEXT)
+            framebuffer_set_graphics(false, 0);
+        else
+            return SCRC(-EINVAL);
+    } else if (cmd == KDGETMODE) {
+        int mode = framebuffer_is_graphics() ? KD_GRAPHICS : KD_TEXT;
+        if (!arg || copy_to_user(process, arg, &mode, sizeof(mode)) != 0)
+            return SCRC(-EFAULT);
     } else if (cmd == TIOCGWINSZ) {
         struct winsize winsize = {0};
         winsize.ws_col = framebuffer_get_width() / framebuffer_font_width();

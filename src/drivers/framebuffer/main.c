@@ -26,6 +26,15 @@ static uint8_t fb_bpp = 0;
 
 static bool serial_used = false;
 
+static framebuffer_format_t fb_format = {
+    .red_shift = 16, .red_size = 8,
+    .green_shift = 8, .green_size = 8,
+    .blue_shift = 0, .blue_size = 8,
+};
+
+static volatile bool     gfx_mode = false;
+static volatile uint32_t gfx_owner_pid = 0;
+
 static uint32_t cursor_x = 0;
 static uint32_t cursor_y = 0;
 
@@ -80,8 +89,58 @@ void framebuffer_init(
     fb_bpp      = bpp;
 }
 
+void framebuffer_set_format(
+    uint8_t red_shift, uint8_t red_size,
+    uint8_t green_shift, uint8_t green_size,
+    uint8_t blue_shift, uint8_t blue_size
+) {
+    if (!red_size || !green_size || !blue_size)
+        return;
+
+    fb_format.red_shift   = red_shift;   fb_format.red_size   = red_size;
+    fb_format.green_shift = green_shift; fb_format.green_size = green_size;
+    fb_format.blue_shift  = blue_shift;  fb_format.blue_size  = blue_size;
+}
+
+void framebuffer_get_format(framebuffer_format_t* out) {
+    *out = fb_format;
+}
+
+uint8_t framebuffer_get_bpp(void) {
+    return fb_bpp;
+}
+
+uint64_t framebuffer_get_phys(void) {
+    return fb_addr ? (uint64_t)hhdm_virt_to_phys(fb_addr) : 0;
+}
+
+bool framebuffer_is_graphics(void) {
+    return gfx_mode;
+}
+
+void framebuffer_set_graphics(bool on, uint32_t owner_pid) {
+    if (on) {
+        gfx_owner_pid = owner_pid;
+        gfx_mode = true;
+        return;
+    }
+
+    if (!gfx_mode)
+        return;
+
+    gfx_mode = false;
+    gfx_owner_pid = 0;
+
+    framebuffer_flush(0, 0, fb_width, fb_height);
+}
+
+void framebuffer_release_graphics(uint32_t pid) {
+    if (gfx_mode && gfx_owner_pid == pid)
+        framebuffer_set_graphics(false, 0);
+}
+
 void framebuffer_flush(uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
-    if (!fb_addr || !backbuffer)
+    if (!fb_addr || !backbuffer || gfx_mode)
         return;
 
     if (x >= fb_width || y >= fb_height)
@@ -154,6 +213,9 @@ void framebuffer_putpixel(uint32_t x, uint32_t y, uint32_t color) {
             *pixel_bb = color;
         }
 
+        if (gfx_mode)
+            return;
+
         uint32_t* pixel_fb = (uint32_t*)((uint8_t*)fb_addr + y * fb_pitch + x * 4);
         *pixel_fb = color;
     } else if (fb_bpp == 24) {
@@ -164,6 +226,9 @@ void framebuffer_putpixel(uint32_t x, uint32_t y, uint32_t color) {
             pixel_bb[1] = (color >> 8) & 0xFF;
             pixel_bb[2] = (color >> 16) & 0xFF;
         }
+
+        if (gfx_mode)
+            return;
 
         uint8_t* pixel_fb = (uint8_t*)fb_addr + y * fb_pitch + x * 3;
 
@@ -226,7 +291,7 @@ void framebuffer_scroll() {
         }
 
         framebuffer_flush(0, 0, fb_width, fb_height);
-    } else {
+    } else if (!gfx_mode) {
         uint8_t* dest = (uint8_t*)fb_addr;
         uint8_t* src = (uint8_t*)fb_addr + font_height * fb_pitch;
         size_t size = (fb_height - font_height) * fb_pitch;
@@ -285,6 +350,9 @@ void framebuffer_draw_char(uint32_t x, uint32_t y, char c, uint32_t fg, uint32_t
     uint32_t font_height = framebuffer_font_height();
 
     if (x + FONT_WIDTH > fb_width || y + font_height > fb_height)
+        return;
+
+    if (gfx_mode && !backbuffer)
         return;
 
     uint32_t* target = backbuffer ? backbuffer : fb_addr;

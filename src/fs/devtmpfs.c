@@ -1,6 +1,7 @@
 #include <fs/filesystem.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
+#include <drivers/framebuffer.h>
 
 static int devtmpfs_mount(filesystem_mount_t* mount, const char* source, const char* target) {
     return ramfs_driver.mount(mount, source, target);
@@ -46,4 +47,5 @@ void devtmpfs_register_devices(void) {
     vfs_register_node("/dev/console", &dev_console_node);
     vfs_register_node("/dev/kmsg", &dev_kmsg_node);
     vfs_register_node("/dev/null", &dev_null_node);
+    fbdev_register();
 }

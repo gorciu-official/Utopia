@@ -201,6 +201,11 @@ struct winsize {
 #define TIOCSPGRP  0x5410
 #define TIOCGWINSZ 0x5413
 
+#define KDSETMODE  0x4B3A
+#define KDGETMODE  0x4B3B
+#define KD_TEXT     0
+#define KD_GRAPHICS 1
+
 #define TERMIOS_ECHO	0000010
 
 #define SIGABRT 6

@@ -8,6 +8,7 @@ typedef enum {
     VMF_USER   = 1 << 1,
     VMF_EXEC   = 1 << 2,
     VMF_GLOBAL = 1 << 3,
+    VMF_DEVICE = 1 << 4
 } vm_flags_t;
 
 typedef uint64_t pte_t;
@@ -37,6 +38,7 @@ pte_t    arch_pte_child_leaf(pte_t parent_huge, uint64_t child_phys, int child_l
 bool     arch_pte_present(pte_t pte);
 bool     arch_pte_is_leaf(pte_t pte, int level);
 bool     arch_pte_user(pte_t pte);
+bool     arch_pte_is_device(pte_t pte);
 bool     arch_pte_writable(pte_t pte);
 uint64_t arch_pte_phys(pte_t pte);
 

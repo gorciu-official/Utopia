@@ -167,6 +167,18 @@ static int mm_pick_address(process_t* process, uint64_t hint, uint64_t flags,
     return -ENOMEM;
 }
 
+static int mm_map_phys_range(process_t* process, uint64_t va, uint64_t pages,
+                             vm_flags_t pflags, uint64_t phys) {
+    for (uint64_t i = 0; i < pages; i++) {
+        if (map_page_4k(process->page_table, va + i * MM_PAGE,
+                        phys + i * MM_PAGE, pflags | VMF_DEVICE) != 0) {
+            mm_release_range(process, va, i);
+            return -ENOMEM;
+        }
+    }
+    return 0;
+}
+
 SYSCALL_DEFINE_LINUX(mmap) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -190,6 +202,8 @@ SYSCALL_DEFINE_LINUX(mmap) {
     uint64_t pages = alloc_size / MM_PAGE;
 
     vnode_t* node = NULL;
+    bool device_map = false;
+    uint64_t device_phys = 0;
     if (!(flags & MAP_ANONYMOUS)) {
         if (offset & (MM_PAGE - 1)) return SCRC(-EINVAL);
         if (offset > ~0ULL - alloc_size) return SCRC(-EINVAL);
@@ -199,6 +213,14 @@ SYSCALL_DEFINE_LINUX(mmap) {
         node = process->fds[fd].vnode;
         if (node->type == VNODE_TYPE_DIR || node->type == VNODE_TYPE_FIFO || !node->ops || !node->ops->read)
             return SCRC(-ENODEV);
+
+        if (node->ops->mmap) {
+            if (prot & PROT_EXEC) return SCRC(-EACCES);
+
+            int merr = node->ops->mmap(node, offset, alloc_size, &device_phys);
+            if (merr) return SCRC(merr);
+            device_map = true;
+        }
     }
 
     uint64_t target;
@@ -216,7 +238,10 @@ SYSCALL_DEFINE_LINUX(mmap) {
     if (flags & MAP_FIXED)
         mm_release_range(process, target, pages);
 
-    err = mm_populate_range(process, target, pages, pflags, node, offset);
+    if (device_map)
+        err = mm_map_phys_range(process, target, pages, pflags, device_phys);
+    else
+        err = mm_populate_range(process, target, pages, pflags, node, offset);
     if (err) return SCRC(err);
 
     if (bump) process->mmap_current = target + alloc_size;

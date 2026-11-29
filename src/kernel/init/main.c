@@ -27,6 +27,11 @@ void kmain(common_boot_structure_t* cbs) {
         cbs->framebuffer.width, cbs->framebuffer.height,
         cbs->framebuffer.pitch, cbs->framebuffer.bpp
     );
+    framebuffer_set_format(
+        cbs->framebuffer.red_shift,   cbs->framebuffer.red_size,
+        cbs->framebuffer.green_shift, cbs->framebuffer.green_size,
+        cbs->framebuffer.blue_shift,  cbs->framebuffer.blue_size
+    );
 
     printk(KMT_LOG, "Core", "Utopia %s (for %s %s, from commit %s)", UTOPIA_VERSION, BOOTLOADER_NAME, ARCHITECTURE_NAME, UTOPIA_COMMIT);
     printk(KMT_LOG, "Core", "    * Copyright: 2026 Gorciu and contributors");
