@@ -24,4 +24,4 @@ jobs:
         run: make defconfig
 
       - name: Build project
-        run: make BOOTLOADER=limine ARCH=x86_64 -j
+        run: make BOOTLOADER=limine ARCH=x86_64 -j$(nproc)

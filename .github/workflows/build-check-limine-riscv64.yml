@@ -33,19 +33,10 @@ jobs:
         run: |
           clang --version
           clang --target=riscv64-unknown-elf --version
-          riscv64-unknown-elf-ld --version
-          riscv64-unknown-elf-objcopy --version
 
       - name: Generate default configuration
         run: make defconfig
 
       - name: Build project
         run: |
-          make BOOTLOADER=limine ARCH=riscv64 \
-            CC=clang \
-            LD=riscv64-unknown-elf-ld \
-            AS=clang \
-            C_TARGET=riscv64-unknown-elf \
-            AR=riscv64-unknown-elf-ar \
-            OBJCOPY=riscv64-unknown-elf-objcopy \
-            -j$(nproc)
+          make BOOTLOADER=limine ARCH=riscv64 -j$(nproc)

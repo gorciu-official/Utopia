@@ -83,6 +83,8 @@ $(RUST_ARCHIVE): $(SRC_DIR)/rust/Cargo.toml $(SRC_DIR)/rust/Cargo.lock $(RUST_SO
 	@echo -e "\033[1;36m[*]\033[0m Building Rust static library for $(RUST_TARGET)"
 	@cd $(SRC_DIR)/rust && \
 	RUSTFLAGS="$(RUSTFLAGS)" \
+	CARGO_PROFILE_RELEASE_OPT_LEVEL="$(CARGO_OPT)" \
+	CARGO_PROFILE_RELEASE_LTO="$(CARGO_LTO)" \
 	cargo build --release --target $(RUST_TARGET) --target-dir $(abspath $(TARGET_DIR)/rust)
 
 # misc
