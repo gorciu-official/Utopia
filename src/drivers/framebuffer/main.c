@@ -33,6 +33,10 @@ uint32_t framebuffer_font_height(void) {
     return current_font->charsize;
 }
 
+uint32_t framebuffer_font_width(void) {
+    return 8;
+}
+
 void framebuffer_switch_font(psf1_header_t* font, uintptr_t size) {
     if (size < sizeof(psf1_header_t))
         return;

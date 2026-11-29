@@ -272,8 +272,8 @@ SYSCALL_DEFINE_LINUX(ioctl) {
         /* no-op for now */
     } else if (cmd == TIOCGWINSZ) {
         struct winsize winsize = {0};
-        winsize.ws_col = framebuffer_get_height() / framebuffer_font_height();
-        winsize.ws_row = framebuffer_get_width() / framebuffer_font_height();
+        winsize.ws_col = framebuffer_get_width() / framebuffer_font_width();
+        winsize.ws_row = framebuffer_get_height() / framebuffer_font_height();
         if (!arg || copy_to_user(process, arg, &winsize, sizeof(winsize)) != 0)
             return SCRC(-EFAULT);
     }
