@@ -10,9 +10,9 @@ Utopia is a (probably good) 64-bit operating system kernel.
 
 ## Notable features
 
-- runs quite well single-threaded Linux userspace static/dynamic executables;
+- runs quite well Linux userspace static/dynamic executables;
 - has SMP (and utilizes that);
-- supports running more than one process;
+- exposes framebuffer to userspace processes, so you may run some software operating on `/dev/fb0`;
 - kinda modular: supports multiple boot protocols (Multiboot1, Limine), multiple syscall ABIs and multiple CPU architectures (x86_64, RISC-V 64).
 
 That's it lol. Please note that this is an hobby operating system kernel and probably shouldn't be used for anything other than testing purposes, it also lacks a lot of features.
@@ -25,12 +25,11 @@ Jokes aside but should work everywhere (with a few exceptions of course). Tested
 
 ### Support levels
 
-| Architecture | Boot protocol | Support level | Note                                                                             |
-| ------------ | ------------- | ------------- | -------------------------------------------------------------------------------- |
-| x86_64       | Limine        | Full          | `-`                                                                              |
-| x86_64       | Multiboot1    | Full          | `-`                                                                              |
-| RISC-V 64    | Limine        | Full          | `-`                                                                              |
-| RISC-V 64    | Multiboot1    | Unsupported   | I just haven't tried creating GRUB's ASM startup code for RISC-V 64.             |
+| Architecture | Boot protocol | Support level | Note                                                                               |
+| ------------ | ------------- | ------------- | ---------------------------------------------------------------------------------- |
+| x86_64       | Limine        | Full          | `-`                                                                                |
+| x86_64       | Multiboot1    | Partial       | Use at your own risk, Multiboot1 is now rarely tested and comes with some issues.  |
+| RISC-V 64    | Limine        | Full          | `-`                                                                                |
 
 I copied the idea of this table from [here](https://git.evalyngoemer.com/evalynOS/evalynOS).
 
@@ -58,6 +57,7 @@ Some checked programs and applications are listed here.
 
 **In active porting:**
 
+- [fbDOOM](https://github.com/maximevince/fbDOOM)
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
