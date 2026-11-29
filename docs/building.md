@@ -14,12 +14,20 @@ If you want to test on an emulated machine make sure you have a good CPU (good c
 
 ## Building and testing
 
-To build the project, simply use `make`. No meta-build-systems here. Alternatively, you can only build 
+To build the project, simply use `make` (or `make -j$(nproc)` for multithreaded build). No meta-build-systems here. Alternatively, you can only build 
 the kernel using `make build_kernel`.
 
 Testing is usually done in one of two ways:
 - **using an emulator**: run `make run` to open the kernel in QEMU
 - **booting on real hardware through USB**: use `dd` to flash an USB drive, then boot from it and test 
+
+### Optimalization
+
+By default, the Utopia kernel is built with OPTLVL=2 and LTO=thin, though you can customize these to any supported values:
+* OPTLVL: 0, 1, 2, 3, s, z
+* LTO: thin, full, none
+Why these defaults? Testing has shown that this combination reduces the kernel binary size by a factor of three
+compared to the standard build, with minimal impact on build times.
 
 ### Bootloaders
 
