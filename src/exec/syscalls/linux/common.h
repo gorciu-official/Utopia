@@ -201,6 +201,11 @@ struct winsize {
 #define TIOCSPGRP  0x5410
 #define TIOCGWINSZ 0x5413
 
+#define KDGKBTYPE  0x4B33
+#define KDGKBMODE  0x4B44
+#define KDSKBMODE  0x4B45
+#define KB_101     0x02
+
 #define KDSETMODE  0x4B3A
 #define KDGETMODE  0x4B3B
 #define KD_TEXT     0
@@ -289,6 +294,13 @@ struct linux_timespec {
     int64_t tv_sec;
     int64_t tv_nsec;
 };
+
+struct linux_timeval {
+    int64_t tv_sec;
+    int64_t tv_usec;
+};
+
+#define LINUX_NS_PER_USEC 1000ULL
 
 struct linux_sysinfo {
     int64_t  uptime;

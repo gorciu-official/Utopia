@@ -3,6 +3,7 @@
 
 #include <fs/filesystem.h>
 #include <fs/pipe.h>
+#include <fs/console.h>
 #include <drivers/keyboard.h>
 #include <drivers/framebuffer.h>
 
@@ -24,6 +25,17 @@ extern bool keyboard_should_putchar;
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
+static bool fd_is_console(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+    return (!vnode && fd == 0) || vnode_is_console(vnode);
+}
+
+static bool nonblocking_console_would_block(process_t* process, int fd) {
+    return fd_is_console(process, fd)
+        && (process->fds[fd].flags & O_NONBLOCK)
+        && !keyboard_available();
+}
+
 static size_t do_read(process_t* process, int fd, char* buf, size_t count, uintptr_t offset, bool update_offset) {
     if (!process) return -1;
 
@@ -32,6 +44,9 @@ static size_t do_read(process_t* process, int fd, char* buf, size_t count, uintp
     }
 
     vnode_t* vnode = process->fds[fd].vnode;
+
+    if (nonblocking_console_would_block(process, fd))
+        return -EAGAIN;
 
     if (!vnode && fd == 0) {
         return keyboard_read(buf, count);
@@ -103,7 +118,7 @@ SYSCALL_DEFINE_LINUX(read) {
     if (count == 0) return SCRC(0);
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used)
         return SCRC(-EBADF);
-    if (count > MAX_SYSCALL_IO_BYTES) return SCRC(-EINVAL);
+    if (count > MAX_SYSCALL_IO_BYTES) count = MAX_SYSCALL_IO_BYTES;
     if (!ubuf || !user_range_ok((uint64_t)ubuf, count)) return SCRC(-EFAULT);
 
     char* kbuf = malloc(count);
@@ -151,6 +166,37 @@ SYSCALL_DEFINE_LINUX(pread64) {
     return SCRC(ret);
 }
 
+static uintptr_t write_chunk_from_user(process_t* process, int fd, const char* ubuf, size_t len) {
+    char* kbuf = malloc(len);
+    if (!kbuf) return -ENOMEM;
+
+    if (copy_from_user(process, kbuf, ubuf, len) != 0) {
+        free(kbuf);
+        return -EFAULT;
+    }
+
+    uintptr_t ret = do_write(process, kbuf, len, fd);
+    free(kbuf);
+    return ret;
+}
+
+static uintptr_t write_from_user(process_t* process, int fd, const char* ubuf, size_t count) {
+    size_t done = 0;
+
+    while (done < count) {
+        size_t len = count - done;
+        if (len > MAX_SYSCALL_IO_BYTES) len = MAX_SYSCALL_IO_BYTES;
+
+        uintptr_t ret = write_chunk_from_user(process, fd, ubuf + done, len);
+        if ((int64_t)ret < 0) return done ? done : ret;
+
+        done += ret;
+        if (ret < len) break;
+    }
+
+    return done;
+}
+
 SYSCALL_DEFINE_LINUX(write) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -162,20 +208,9 @@ SYSCALL_DEFINE_LINUX(write) {
     if (count == 0) return SCRC(0);
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used)
         return SCRC(-EBADF);
-    if (count > MAX_SYSCALL_IO_BYTES) return SCRC(-EINVAL);
     if (!ubuf || !user_range_ok((uint64_t)ubuf, count)) return SCRC(-EFAULT);
 
-    char* kbuf = malloc(count);
-    if (!kbuf) return SCRC(-ENOMEM);
-
-    if (copy_from_user(process, kbuf, ubuf, count) != 0) {
-        free(kbuf);
-        return SCRC(-EFAULT);
-    }
-
-    uintptr_t ret = do_write(process, kbuf, count, fd);
-    free(kbuf);
-    return SCRC(ret);
+    return SCRC(write_from_user(process, fd, ubuf, count));
 }
 
 SYSCALL_DEFINE_LINUX(writev) {
@@ -247,6 +282,25 @@ SYSCALL_DEFINE_LINUX(writev) {
     return SCRC(total);
 }
 
+static bool is_keyboard_ioctl(unsigned long cmd) {
+    return cmd == KDGKBTYPE || cmd == KDGKBMODE || cmd == KDSKBMODE;
+}
+
+static int ioctl_keyboard(process_t* process, unsigned long cmd, void* arg) {
+    if (cmd == KDSKBMODE)
+        return keyboard_set_mode((int)(uint64_t)arg, process->pid) ? 0 : -EINVAL;
+
+    if (!arg) return -EFAULT;
+
+    if (cmd == KDGKBTYPE) {
+        char type = KB_101;
+        return copy_to_user(process, arg, &type, sizeof(type)) == 0 ? 0 : -EFAULT;
+    }
+
+    int mode = keyboard_get_mode();
+    return copy_to_user(process, arg, &mode, sizeof(mode)) == 0 ? 0 : -EFAULT;
+}
+
 SYSCALL_DEFINE_LINUX(ioctl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -259,6 +313,10 @@ SYSCALL_DEFINE_LINUX(ioctl) {
         vnode_t* node = process->fds[fd].vnode;
         if (node && node->ops && node->ops->ioctl)
             return SCRC(node->ops->ioctl(node, process, cmd, arg));
+    }
+
+    if (is_keyboard_ioctl(cmd)) {
+        return SCRC(ioctl_keyboard(process, cmd, arg));
     }
 
     if (cmd == TCSETS) {

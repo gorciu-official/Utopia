@@ -15,6 +15,8 @@ static char            kbd_buf[KBD_BUF_SIZE];
 static uint32_t        kbd_head = 0, kbd_tail = 0;
 static spinlock_t      kbd_lock = { 0 };
 static wait_queue_t    kbd_wq   = WAIT_QUEUE_INIT;
+static int             kbd_mode = KEYBOARD_MODE_UNICODE;
+static uint32_t        kbd_mode_owner = 0;
 
 static void kbd_push(char c) {
     unsigned long flags = arch_save_interrupts();
@@ -41,6 +43,45 @@ static bool kbd_pop(char* c) {
     spinlock_release(&kbd_lock);
     arch_restore_interrupts(flags);
     return ok;
+}
+
+static void kbd_flush(void) {
+    unsigned long flags = arch_save_interrupts();
+    spinlock_acquire(&kbd_lock);
+    kbd_head = kbd_tail = 0;
+    spinlock_release(&kbd_lock);
+    arch_restore_interrupts(flags);
+}
+
+bool keyboard_available(void) {
+    return kbd_head != kbd_tail;
+}
+
+int keyboard_get_mode(void) {
+    return kbd_mode;
+}
+
+bool keyboard_is_raw(void) {
+    return kbd_mode == KEYBOARD_MODE_RAW || kbd_mode == KEYBOARD_MODE_MEDIUMRAW;
+}
+
+bool keyboard_set_mode(int mode, uint32_t owner_pid) {
+    if (mode < KEYBOARD_MODE_RAW || mode > KEYBOARD_MODE_UNICODE)
+        return false;
+
+    kbd_mode = mode;
+    kbd_mode_owner = owner_pid;
+    kbd_flush();
+    return true;
+}
+
+void keyboard_release_mode(uint32_t pid) {
+    if (keyboard_is_raw() && kbd_mode_owner == pid)
+        keyboard_set_mode(KEYBOARD_MODE_UNICODE, 0);
+}
+
+void keyboard_push_raw(uint8_t code) {
+    kbd_push((char)code);
 }
 
 bool keyboard_should_putchar = true;
@@ -71,13 +112,14 @@ int keyboard_read(char* buffer, uint64_t size) {
 
     for (;;) {
         uint64_t seq = wait_queue_snapshot(&kbd_wq);
+        bool raw = keyboard_is_raw();
 
         char c;
         while (n < size && kbd_pop(&c)) {
             buffer[n++] = c;
-            if (c == '\n') return n;
+            if (!raw && c == '\n') return n;
         }
-        if (n == size) return n;
+        if (n == size || (raw && n > 0)) return n;
 
         scheduler_wait(&kbd_wq, seq);
     }

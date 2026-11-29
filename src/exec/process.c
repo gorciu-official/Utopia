@@ -10,6 +10,7 @@
 #include <lib/spinlock.h>
 #include <fs/filesystem.h>
 #include <drivers/framebuffer.h>
+#include <drivers/keyboard.h>
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 #include <arch/x86_64/msr.h>
 #endif
@@ -107,6 +108,7 @@ void process_terminate(process_t* proc) {
     if (!proc) return;
 
     framebuffer_release_graphics(proc->pid);
+    keyboard_release_mode(proc->pid);
 
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++) {
         if (proc->fds[i].used) {

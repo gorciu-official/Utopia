@@ -814,6 +814,9 @@ extern SYSCALL_DEFINE_LINUX(sync);
 extern SYSCALL_DEFINE_LINUX(sethostname);
 extern SYSCALL_DEFINE_LINUX(uname);
 extern SYSCALL_DEFINE_LINUX(clock_gettime);
+extern SYSCALL_DEFINE_LINUX(gettimeofday);
+extern SYSCALL_DEFINE_LINUX(time);
+extern SYSCALL_DEFINE_LINUX(nanosleep);
 extern SYSCALL_DEFINE_LINUX(clock_nanosleep);
 extern SYSCALL_DEFINE_LINUX(sysinfo);
 
@@ -880,6 +883,9 @@ static const syscall_fn_t syscall_linux_table[] = {
     [217] = syscall_linux_getdents64,
     [218] = syscall_linux_set_tid_address,
     [99]  = syscall_linux_sysinfo,
+    [35]  = syscall_linux_nanosleep,
+    [96]  = syscall_linux_gettimeofday,
+    [201] = syscall_linux_time,
     [228] = syscall_linux_clock_gettime,
     [230] = syscall_linux_clock_nanosleep,
     [231] = syscall_linux_exit,
@@ -944,7 +950,9 @@ static const syscall_fn_t syscall_linux_table[] = {
     [94]  = syscall_linux_exit,
     [95]  = syscall_linux_waitid,
     [96]  = syscall_linux_set_tid_address,
+    [101] = syscall_linux_nanosleep,
     [113] = syscall_linux_clock_gettime,
+    [169] = syscall_linux_gettimeofday,
     [115] = syscall_linux_clock_nanosleep,
     [179] = syscall_linux_sysinfo,
     [154] = syscall_linux_setpgid,

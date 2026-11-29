@@ -84,6 +84,57 @@ SYSCALL_DEFINE_LINUX(clock_gettime) {
     return SCRC(0);
 }
 
+SYSCALL_DEFINE_LINUX(gettimeofday) {
+    (void)thread;
+
+    void* utv = (void*)regs->arg1;
+    if (!utv) return SCRC(0);
+
+    uint64_t ns = arch_get_ns_time();
+    struct linux_timeval tv;
+    tv.tv_sec  = (int64_t)(ns / LINUX_NS_PER_SEC);
+    tv.tv_usec = (int64_t)(ns % LINUX_NS_PER_SEC / LINUX_NS_PER_USEC);
+
+    if (copy_to_user(process, utv, &tv, sizeof(tv)) != 0)
+        return SCRC(-EFAULT);
+
+    return SCRC(0);
+}
+
+SYSCALL_DEFINE_LINUX(time) {
+    (void)thread;
+
+    int64_t seconds = (int64_t)(arch_get_ns_time() / LINUX_NS_PER_SEC);
+    void* utime = (void*)regs->arg1;
+
+    if (utime && copy_to_user(process, utime, &seconds, sizeof(seconds)) != 0)
+        return SCRC(-EFAULT);
+
+    return SCRC(seconds);
+}
+
+SYSCALL_DEFINE_LINUX(nanosleep) {
+    (void)thread;
+
+    void* ureq = (void*)regs->arg1;
+    void* urem = (void*)regs->arg2;
+
+    struct linux_timespec req;
+    if (!ureq || copy_from_user(process, &req, ureq, sizeof(req)) != 0)
+        return SCRC(-EFAULT);
+
+    if (req.tv_sec < 0 || req.tv_nsec < 0 || req.tv_nsec >= (int64_t)LINUX_NS_PER_SEC)
+        return SCRC(-EINVAL);
+
+    scheduler_sleep_until(arch_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)req.tv_sec + (uint64_t)req.tv_nsec);
+
+    struct linux_timespec rem = {0};
+    if (urem && copy_to_user(process, urem, &rem, sizeof(rem)) != 0)
+        return SCRC(-EFAULT);
+
+    return SCRC(0);
+}
+
 SYSCALL_DEFINE_LINUX(clock_nanosleep) {
     (void)thread;
 
