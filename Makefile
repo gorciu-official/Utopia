@@ -57,10 +57,9 @@ kernel: $(OBJECTS)
 bootmodules:
 	@chmod +x tools/mk_bootloader_cfg.sh && ./tools/mk_bootloader_cfg.sh -e
 	@if [ -d initramfs-$(ARCH) ]; then \
-		tar --format=ustar -cf $(ISO_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . && \
-		zstd -3 -f $(ISO_DIR)/initramfs.tar -o $(ISO_DIR)/initramfs.tar.zst ; \
+		tar --format=ustar -cf $(TARGET_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . && \
+		zstd -3 -f $(TARGET_DIR)/initramfs.tar -o $(ISO_DIR)/initramfs.tar.zst ; \
 	fi
-#   @if [ -d initramfs-$(ARCH) ]; then tar --format=ustar -cf $(ISO_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . ; fi
 
 # extension-specific
 

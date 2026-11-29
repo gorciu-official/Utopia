@@ -27,9 +27,9 @@ compile() {
     echo
     echo "==> Building ${arch} with ${bootloader}"
 
-    make $make_args clean
+    make "BOOTLOADER=${bootloader}" "ARCH=${arch}" clean
 
-    make $make_args
+    make "BOOTLOADER=${bootloader}" "ARCH=${arch}"
 
     echo "==> Packaging build artifacts"
 
