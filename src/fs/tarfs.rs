@@ -25,8 +25,8 @@ extern "C" fn tarfs_set_image(data: *const c_void, size: u64) {
         unsafe {
             printk(
                 KernelMessageType::Error,
-                c"TARFS".as_ptr(),
-                c"tarfs corrupted".as_ptr(),
+                c"TarFS".as_ptr(),
+                c"TarFS given is corrupted".as_ptr(),
             );
         }
         return;
@@ -50,8 +50,8 @@ extern "C" fn tarfs_set_image(data: *const c_void, size: u64) {
             unsafe {
                 printk(
                     KernelMessageType::Log,
-                    c"TARFS".as_ptr(),
-                    c"error when reading content size (not critical)".as_ptr(),
+                    c"TarFS".as_ptr(),
+                    c"Error when reading content size (not critical)".as_ptr(),
                 );
             }
             (size * 3) as usize
@@ -66,8 +66,8 @@ extern "C" fn tarfs_set_image(data: *const c_void, size: u64) {
         Err(_e) => unsafe {
             printk(
                 KernelMessageType::Error,
-                c"TARFS".as_ptr(),
-                c"error when decompressing initramfs!".as_ptr(),
+                c"TarFS".as_ptr(),
+                c"Error when decompressing filesystem!".as_ptr(),
             );
             return;
         },

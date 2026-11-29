@@ -108,7 +108,6 @@ void kmain(common_boot_structure_t* cbs) {
         tarfs_set_image(cbs->modules.initramfs_addr, cbs->modules.initramfs_size);
         vfs_mount("tarfs", 0, "/", 0);
     } else {
-        printk(KMT_ERROR, "TARFS", "tarfs not present");
         vfs_mount("ramfs", 0, "/", 0);
     }
     devtmpfs_register_devices();
