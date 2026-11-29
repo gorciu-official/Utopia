@@ -11,3 +11,9 @@ path = "main.rs"
 
 [dependencies]
 structured-zstd = { version = "0.4.4", default-features = false }
+
+[target.'cfg(target_arch = "x86_64")'.dependencies]
+x86_64 = "0.15.5"
+
+[target.'cfg(target_arch = "riscv64")'.dependencies]
+riscv = "0.16.1"
