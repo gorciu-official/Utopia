@@ -778,6 +778,29 @@ SYSCALL_DEFINE_LINUX(reboot) {
     return SCRC(0);
 }
 
+SYSCALL_DEFINE_LINUX(ppoll) {
+    if (!process) return SCRC(-EINVAL);
+
+    const void* utmo = (const void*)regs->arg3;
+    int timeout_ms = -1;
+
+    if (utmo != NULL) {
+        struct linux_timespec tmo;
+        if (copy_from_user(process, &tmo, utmo, sizeof(tmo)) != 0)
+            return SCRC(-EFAULT);
+
+        if (tmo.tv_sec < 0 || tmo.tv_nsec < 0 || tmo.tv_nsec >= 1000000000L)
+            return SCRC(-EINVAL);
+
+        timeout_ms = (int)(tmo.tv_sec * 1000 + tmo.tv_nsec / 1000000);
+    }
+
+    syscall_regs_t poll_regs = *regs;
+    poll_regs.arg3 = (uint64_t)(int64_t)timeout_ms;
+
+    return syscall_linux_poll(regs, process, thread);
+}
+
 extern SYSCALL_DEFINE_LINUX(vfork);
 extern SYSCALL_DEFINE_LINUX(fork);
 extern SYSCALL_DEFINE_LINUX(clone);
@@ -950,6 +973,11 @@ static const syscall_fn_t syscall_linux_table[] = {
     [94]  = syscall_linux_exit,
     [95]  = syscall_linux_waitid,
     [96]  = syscall_linux_set_tid_address,
+    [98]  = syscall_linux_stub_unimplemented,
+    [73]  = syscall_linux_ppoll,
+    [99]  = syscall_linux_stub_unimplemented,
+    [174] = syscall_linux_stub_unimplemented,
+    [175] = syscall_linux_stub_unimplemented,
     [101] = syscall_linux_nanosleep,
     [113] = syscall_linux_clock_gettime,
     [169] = syscall_linux_gettimeofday,
