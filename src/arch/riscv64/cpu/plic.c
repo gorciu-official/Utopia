@@ -1,6 +1,7 @@
 #include <types.h>
+#include <mm/pmm.h>
 
-#define PLIC_BASE       0x0c000000
+#define PLIC_BASE       phys_to_virt(0x0c000000)
 #define UART_IRQ        10
 #define PLIC_CONTEXT    1
 
