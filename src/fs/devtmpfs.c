@@ -1,4 +1,5 @@
 #include <fs/filesystem.h>
+#include <fs/console.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
 #include <drivers/framebuffer.h>
@@ -36,15 +37,14 @@ static int dev_write_screen(vnode_t* node, const void* buffer, uint64_t size, ui
     return 0;
 }
 
-static const vnode_ops_t dev_console_ops = { .read = dev_read_eof, .write = dev_write_screen };
+static const vnode_ops_t dev_kmsg_ops    = { .read = dev_read_eof, .write = dev_write_screen };
 static const vnode_ops_t dev_null_ops    = { .read = dev_read_eof, .write = dev_write_discard };
 
-static vnode_t dev_console_node = { .ops = &dev_console_ops, .type = VNODE_TYPE_FILE };
-static vnode_t dev_kmsg_node    = { .ops = &dev_console_ops, .type = VNODE_TYPE_FILE };
+static vnode_t dev_kmsg_node    = { .ops = &dev_kmsg_ops,    .type = VNODE_TYPE_FILE };
 static vnode_t dev_null_node    = { .ops = &dev_null_ops,    .type = VNODE_TYPE_FILE };
 
 void devtmpfs_register_devices(void) {
-    vfs_register_node("/dev/console", &dev_console_node);
+    vfs_register_node("/dev/console", console_vnode());
     vfs_register_node("/dev/kmsg", &dev_kmsg_node);
     vfs_register_node("/dev/null", &dev_null_node);
     fbdev_register();
