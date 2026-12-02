@@ -6,6 +6,9 @@ Utopia is a (probably good) 64-bit operating system kernel.
     <a href="https://github.com/gorciu-official/Utopia/releases/latest">
         <img src="https://github.com/gorciu-official/Utopia/blob/main/docs/assets/screenshot.png?raw=true">
     </a>
+
+    [More screenshots](#more-screenshots)
+
 </div>
 
 ## Notable features
@@ -47,6 +50,7 @@ Some checked programs and applications are listed here.
 
 **Important software that I checked and works:**
 
+- DOOM (let's goooo)
 - [Python](https://github.com/python/CPython)
 - [bash](https://www.gnu.org/software/bash/)
 
@@ -62,6 +66,12 @@ Some checked programs and applications are listed here.
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
 - certain parts of [inetutils](https://www.gnu.org/software/inetutils/)
+
+## More screenshots
+
+**DOOM (yay):**
+
+![DOOM](./docs/assets/ss-doom.png)
 
 ## Additional notes
 
