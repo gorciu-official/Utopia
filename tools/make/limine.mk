@@ -30,7 +30,7 @@ iso: kernel $(LIMINE_DIR)/limine
 		-no-emul-boot -boot-load-size 4 -boot-info-table \
 		--efi-boot limine-uefi-cd.bin \
 		-efi-boot-part --efi-boot-image --protective-msdos-label \
-		$(ISO_DIR) -o $(ISO_FILE) 2>/dev/null
+		$(ISO_DIR) -o $(ISO_FILE)
 	@echo -e "\033[1;33m[*]\033[0m Installing Limine boot record onto ISO"
 	@$(LIMINE_DIR)/limine bios-install $(ISO_FILE)
 endif
