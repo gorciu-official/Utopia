@@ -7,7 +7,7 @@ Utopia is a (probably good) 64-bit operating system kernel.
         <img src="https://github.com/gorciu-official/Utopia/blob/main/docs/assets/screenshot.png?raw=true">
     </a>
 
-    [More screenshots](#more-screenshots)
+[More screenshots](#more-screenshots)
 
 </div>
 
