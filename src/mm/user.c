@@ -3,6 +3,7 @@
 #include <exec/process.h>
 #include <mm/pmm.h>
 #include <mm/user.h>
+#include <mm/fault.h>
 
 #define UACCESS_USER_LIMIT (1ULL << USER_VA_BITS)
 
@@ -31,6 +32,14 @@ static uint8_t* uaccess_resolve(uint64_t* l4, uint64_t va, bool write) {
     return NULL;
 }
 
+static uint8_t* uaccess_page(process_t* proc, uint64_t va, bool write) {
+    uint8_t* mem = uaccess_resolve(proc->page_table, va, write);
+    if (mem) return mem;
+
+    if (vm_fault_in(proc, va, write, false) != 0) return NULL;
+    return uaccess_resolve(proc->page_table, va, write);
+}
+
 static inline size_t uaccess_page_left(uint64_t va) {
     return 0x1000 - (size_t)(va & 0xFFF);
 }
@@ -49,7 +58,7 @@ int copy_from_user(process_t* proc, void* kdst, const void* usrc, size_t len) {
 
     uint8_t* dst = (uint8_t*)kdst;
     while (len > 0) {
-        uint8_t* src = uaccess_resolve(proc->page_table, va, false);
+        uint8_t* src = uaccess_page(proc, va, false);
         if (!src) return -UACCESS_EFAULT;
 
         size_t chunk = uaccess_page_left(va);
@@ -74,7 +83,7 @@ int copy_to_user(process_t* proc, void* udst, const void* ksrc, size_t len) {
 
     const uint8_t* src = (const uint8_t*)ksrc;
     while (len > 0) {
-        uint8_t* dst = uaccess_resolve(proc->page_table, va, true);
+        uint8_t* dst = uaccess_page(proc, va, true);
         if (!dst) return -UACCESS_EFAULT;
 
         size_t chunk = uaccess_page_left(va);
@@ -98,7 +107,7 @@ int strncpy_from_user(process_t* proc, char* kdst, const char* usrc, size_t max)
     while (done < max) {
         if (!user_range_ok(va, 1)) return -UACCESS_EFAULT;
 
-        uint8_t* src = uaccess_resolve(proc->page_table, va, false);
+        uint8_t* src = uaccess_page(proc, va, false);
         if (!src) return -UACCESS_EFAULT;
 
         size_t chunk = uaccess_page_left(va);

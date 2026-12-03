@@ -137,6 +137,7 @@ void process_terminate(process_t* proc) {
         proc->page_table = NULL;
     }
     vm_page_list_free(&proc->owned_pages);
+    vma_free_all(&proc->vmas);
 
     proc->main_thread = NULL;
 
@@ -259,6 +260,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
         return NULL;
     }
 
+    if (vma_clone(&child->vmas, &parent->vmas) != 0) goto fail_pt;
+
     thread_stack_t* stack = (thread_stack_t*)malloc(sizeof(thread_stack_t));
     void* block = stack ? page_alloc(USER_STACK_SIZE / 0x1000) : NULL;
     if (!block) {
@@ -348,6 +351,7 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
 fail_pt:
     free_page_table(child->page_table);
     vm_page_list_free(&child->owned_pages);
+    vma_free_all(&child->vmas);
     free(child);
     return NULL;
 }
@@ -361,6 +365,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
 
     free_page_table(old_pt);
     vm_page_list_free(&proc->owned_pages);
+    vma_free_all(&proc->vmas);
     thread_stack_release(old_stack);
 
     process_close_cloexec_fds(proc);

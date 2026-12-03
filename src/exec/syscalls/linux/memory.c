@@ -7,6 +7,7 @@
 #include <mm/pmm.h>
 #include <mm/vmm.h>
 #include <mm/user.h>
+#include <mm/vma.h>
 
 #include "../common.h"
 #include "common.h"
@@ -68,7 +69,17 @@ SYSCALL_DEFINE_LINUX(brk) {
 #define MM_PAGE           0x1000ULL
 #define MM_MAX_PLACEMENT_TRIES 64
 
+static vm_flags_t mm_prot_to_flags(uint64_t prot) {
+    vm_flags_t flags = VMF_USER;
+    if (prot & PROT_WRITE) flags |= VMF_WRITE;
+    if (prot & PROT_EXEC)  flags |= VMF_EXEC;
+    return flags;
+}
+
 static bool mm_range_is_unmapped(process_t* process, uint64_t va, uint64_t pages) {
+    if (vma_overlaps(&process->vmas, va, va + pages * MM_PAGE))
+        return false;
+
     for (uint64_t i = 0; i < pages; i++) {
         if (vm_user_to_kernel(process->page_table, va + i * MM_PAGE))
             return false;
@@ -88,28 +99,20 @@ static void mm_release_range(process_t* process, uint64_t va, uint64_t pages) {
     }
 }
 
-static int mm_populate_range(process_t* process, uint64_t va, uint64_t pages,
-                             vm_flags_t pflags, vnode_t* node, uint64_t offset) {
+static int mm_unmap_range(process_t* process, uint64_t va, uint64_t pages) {
+    if (vma_remove_range(&process->vmas, va, va + pages * MM_PAGE) != 0)
+        return -ENOMEM;
+
+    mm_release_range(process, va, pages);
+    return 0;
+}
+
+static int mm_populate_anonymous(process_t* process, uint64_t va, uint64_t pages, vm_flags_t pflags) {
     for (uint64_t i = 0; i < pages; i++) {
         uint64_t addr = va + i * MM_PAGE;
 
         uint64_t* page = pt_pool_alloc();
         if (!page) goto oom;
-
-        if (node) {
-            uint64_t file_off = offset + i * MM_PAGE;
-            if (file_off < node->size) {
-                uint64_t want = node->size - file_off;
-                if (want > MM_PAGE) want = MM_PAGE;
-
-                uint64_t got = 0;
-                if (node->ops->read(node, page, want, file_off, &got) != 0) {
-                    free(page);
-                    mm_release_range(process, va, i);
-                    return -EIO;
-                }
-            }
-        }
 
         if (vm_page_list_add(&process->owned_pages, page) != 0) {
             free(page);
@@ -165,6 +168,13 @@ static int mm_pick_address(process_t* process, uint64_t hint, uint64_t flags,
         cur += size;
     }
     return -ENOMEM;
+}
+
+static int mm_map_lazy_file(process_t* process, uint64_t va, uint64_t pages,
+                            vm_flags_t pflags, vnode_t* node, uint64_t offset) {
+    if (vma_insert(&process->vmas, va, va + pages * MM_PAGE, pflags, node, offset) != 0)
+        return -ENOMEM;
+    return 0;
 }
 
 static int mm_map_phys_range(process_t* process, uint64_t va, uint64_t pages,
@@ -231,21 +241,43 @@ SYSCALL_DEFINE_LINUX(mmap) {
     dprintk("mmap", "addr=%p len=%p prot=%p flags=%p fd=%d offset=%p -> %p",
         addr, length, prot, flags, fd, offset, target);
 
-    vm_flags_t pflags = VMF_USER;
-    if (prot & PROT_WRITE) pflags |= VMF_WRITE;
-    if (prot & PROT_EXEC)  pflags |= VMF_EXEC;
+    vm_flags_t pflags = mm_prot_to_flags(prot);
 
-    if (flags & MAP_FIXED)
-        mm_release_range(process, target, pages);
+    if (flags & MAP_FIXED) {
+        err = mm_unmap_range(process, target, pages);
+        if (err) return SCRC(err);
+    }
 
     if (device_map)
         err = mm_map_phys_range(process, target, pages, pflags, device_phys);
+    else if (node)
+        err = mm_map_lazy_file(process, target, pages, pflags, node, offset);
     else
-        err = mm_populate_range(process, target, pages, pflags, node, offset);
+        err = mm_populate_anonymous(process, target, pages, pflags);
     if (err) return SCRC(err);
 
     if (bump) process->mmap_current = target + alloc_size;
     return SCRC(target);
+}
+
+static bool mm_range_is_mapped(process_t* process, uint64_t va, uint64_t pages) {
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t addr = va + i * MM_PAGE;
+        if (!vm_user_to_kernel(process->page_table, addr) && !vma_find(&process->vmas, addr))
+            return false;
+    }
+    return true;
+}
+
+static int mm_protect_present_pages(process_t* process, uint64_t va, uint64_t pages, vm_flags_t pflags) {
+    for (uint64_t i = 0; i < pages; i++) {
+        uint64_t addr = va + i * MM_PAGE;
+        if (!vm_user_to_kernel(process->page_table, addr)) continue;
+
+        if (protect_page_4k(process->page_table, addr, pflags) != 0)
+            return -ENOMEM;
+    }
+    return 0;
 }
 
 SYSCALL_DEFINE_LINUX(mprotect) {
@@ -267,19 +299,16 @@ SYSCALL_DEFINE_LINUX(mprotect) {
     if (!user_range_ok(addr, aligned_len)) return SCRC(-ENOMEM);
     uint64_t pages = aligned_len / MM_PAGE;
 
-    for (uint64_t i = 0; i < pages; i++) {
-        if (!vm_user_to_kernel(process->page_table, addr + i * MM_PAGE))
-            return SCRC(-ENOMEM);
-    }
+    if (!mm_range_is_mapped(process, addr, pages))
+        return SCRC(-ENOMEM);
 
-    vm_flags_t pflags = VMF_USER;
-    if (prot & PROT_WRITE) pflags |= VMF_WRITE;
-    if (prot & PROT_EXEC)  pflags |= VMF_EXEC;
+    vm_flags_t pflags = mm_prot_to_flags(prot);
 
-    for (uint64_t i = 0; i < pages; i++) {
-        if (protect_page_4k(process->page_table, addr + i * MM_PAGE, pflags) != 0)
-            return SCRC(-ENOMEM);
-    }
+    if (vma_protect_range(&process->vmas, addr, addr + aligned_len, pflags) != 0)
+        return SCRC(-ENOMEM);
+
+    if (mm_protect_present_pages(process, addr, pages, pflags) != 0)
+        return SCRC(-ENOMEM);
 
     return SCRC(0);
 }
@@ -299,8 +328,7 @@ SYSCALL_DEFINE_LINUX(munmap) {
     uint64_t aligned_len = (length + (MM_PAGE - 1)) & ~(MM_PAGE - 1);
     if (!user_range_ok(addr, aligned_len)) return SCRC(-EINVAL);
 
-    mm_release_range(process, addr, aligned_len / MM_PAGE);
-    return SCRC(0);
+    return SCRC(mm_unmap_range(process, addr, aligned_len / MM_PAGE));
 }
 
 #endif
