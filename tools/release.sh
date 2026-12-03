@@ -14,7 +14,9 @@ echo
 
 echo "Please also review versions listed in: docs/security.md"
 
-echo 
+echo "Please review the WHOLE initramfs demo text!"
+
+sleep 5
 
 readonly OUTPUT_DIR="target/kernel.release-binaries"
 
