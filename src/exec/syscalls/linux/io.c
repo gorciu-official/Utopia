@@ -3,6 +3,7 @@
 
 #include <fs/filesystem.h>
 #include <fs/pipe.h>
+#include <fs/procfs.h>
 #include <fs/console.h>
 #include <drivers/keyboard.h>
 #include <drivers/framebuffer.h>

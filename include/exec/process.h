@@ -45,7 +45,18 @@ typedef struct process {
     wait_queue_t signal_wq;
 } process_t;
 
+typedef struct process_info {
+    uint32_t pid;
+    uint32_t ppid;
+    char name[32];
+    bool zombie;
+    uint32_t open_fds;
+} process_info_t;
+
 void process_init(void);
+
+bool process_get_info(uint32_t pid, process_info_t* out);
+int process_list_pids(uint32_t* out, int max);
 
 void fd_entry_ref(file_desc_t* fd);
 void fd_entry_release(file_desc_t* fd);

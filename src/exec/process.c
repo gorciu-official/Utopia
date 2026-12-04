@@ -24,6 +24,53 @@ void process_init(void) {
     process_list_head = NULL;
 }
 
+static void fill_info(const process_t* proc, process_info_t* out) {
+    out->pid = proc->pid;
+    out->ppid = proc->ppid;
+    out->zombie = proc->zombie;
+    out->open_fds = 0;
+
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+        if (proc->fds[i].used) out->open_fds++;
+
+    int i = 0;
+    for (; i < (int)sizeof(out->name) - 1 && proc->name[i]; i++) out->name[i] = proc->name[i];
+    out->name[i] = '\0';
+}
+
+bool process_get_info(uint32_t pid, process_info_t* out) {
+    bool found = false;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p; p = p->next) {
+        if (p->pid != pid) continue;
+
+        fill_info(p, out);
+        found = true;
+        break;
+    }
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return found;
+}
+
+int process_list_pids(uint32_t* out, int max) {
+    int count = 0;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p && count < max; p = p->next)
+        out[count++] = p->pid;
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return count;
+}
+
 process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack) {
     process_t* proc = (process_t*)malloc(sizeof(process_t));
     if (!proc) {

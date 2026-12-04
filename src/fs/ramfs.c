@@ -4,9 +4,6 @@
 #include <mm/pmm.h>
 #include <lib/screen.h>
 
-#define container_of(ptr, type, member) \
-    ((type *)((char*)(ptr) - offsetof(type, member)))
-
 struct ramfs_node;
 
 typedef struct ramfs_node {
@@ -150,7 +147,7 @@ static int ramfs_mkdir(vnode_t* parent, const char* name, vnode_t** result) {
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
     if (ramfs_find_child(p, name))
-        return -1;
+        return -VFS_EEXIST;
 
     ramfs_node_t* dir = ramfs_create_node(name, VNODE_TYPE_DIR);
     if (!dir) return -1;
@@ -168,7 +165,7 @@ static int ramfs_create(vnode_t* parent, const char* name, vnode_t** result) {
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
     if (ramfs_find_child(p, name))
-        return -1;
+        return -VFS_EEXIST;
 
     ramfs_node_t* file = ramfs_create_node(name, VNODE_TYPE_FILE);
     if (!file) return -1;
@@ -251,23 +248,23 @@ static void ramfs_release(vnode_t* node) {
 }
 
 static int ramfs_unlink(vnode_t* parent, const char* name, bool dir) {
-    if (!parent || !name) return -22; // -EINVAL
+    if (!parent || !name) return -VFS_EINVAL;
 
     ramfs_node_t* p = vnode_to_ramfs(parent);
-    if (p->vnode.type != VNODE_TYPE_DIR) return -20; // -ENOTDIR
+    if (p->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
 
     ramfs_node_t** link = &p->children;
     while (*link && strcmp((*link)->name, name) != 0)
         link = &(*link)->next;
 
     ramfs_node_t* child = *link;
-    if (!child) return -2; // -ENOENT
+    if (!child) return -VFS_ENOENT;
 
     if (dir) {
-        if (child->vnode.type != VNODE_TYPE_DIR) return -20; // -ENOTDIR
-        if (child->children) return -39;                     // -ENOTEMPTY
+        if (child->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
+        if (child->children) return -VFS_ENOTEMPTY;
     } else if (child->vnode.type == VNODE_TYPE_DIR) {
-        return -21;                                          // -EISDIR
+        return -VFS_EISDIR;
     }
 
     *link = child->next;
