@@ -14,6 +14,7 @@
 #define PSF1_MODEHASTAB 0x02
 
 #define FONT_WIDTH 8
+#define CURSOR_COORD_LIMIT 0x7FFFFFFF
 
 static psf1_header_t* current_font = (psf1_header_t*)framebuffer_builtin_font;
 
@@ -37,6 +38,219 @@ static volatile uint32_t gfx_owner_pid = 0;
 
 static uint32_t cursor_x = 0;
 static uint32_t cursor_y = 0;
+
+static bool     cursor_enabled = true;
+static bool     cursor_drawn = false;
+static uint32_t cursor_drawn_x = 0;
+static uint32_t cursor_drawn_y = 0;
+static uint32_t cursor_saved_x = 0;
+static uint32_t cursor_saved_y = 0;
+
+static uint8_t* draw_target(void) {
+    return backbuffer ? (uint8_t*)backbuffer : (uint8_t*)fb_addr;
+}
+
+static bool can_draw(void) {
+    return fb_addr && (backbuffer || !gfx_mode);
+}
+
+static uint32_t pixel_color_mask(void) {
+    return (((1u << fb_format.red_size) - 1) << fb_format.red_shift)
+         | (((1u << fb_format.green_size) - 1) << fb_format.green_shift)
+         | (((1u << fb_format.blue_size) - 1) << fb_format.blue_shift);
+}
+
+static void store_pixel(uint8_t* target, uint32_t x, uint32_t y, uint32_t color) {
+    if (fb_bpp == 32) {
+        *(uint32_t*)(target + y * fb_pitch + x * 4) = color;
+        return;
+    }
+
+    uint8_t* pixel = target + y * fb_pitch + x * 3;
+
+    pixel[0] = color & 0xFF;
+    pixel[1] = (color >> 8) & 0xFF;
+    pixel[2] = (color >> 16) & 0xFF;
+}
+
+static void invert_pixel(uint8_t* target, uint32_t x, uint32_t y, uint32_t mask) {
+    if (fb_bpp == 32) {
+        *(uint32_t*)(target + y * fb_pitch + x * 4) ^= mask;
+        return;
+    }
+
+    uint8_t* pixel = target + y * fb_pitch + x * 3;
+
+    pixel[0] ^= mask & 0xFF;
+    pixel[1] ^= (mask >> 8) & 0xFF;
+    pixel[2] ^= (mask >> 16) & 0xFF;
+}
+
+static void invert_cell(uint32_t x, uint32_t y) {
+    uint8_t* target = draw_target();
+    uint32_t mask = pixel_color_mask();
+    uint32_t font_height = framebuffer_font_height();
+
+    for (uint32_t row = 0; row < font_height; row++)
+        for (uint32_t col = 0; col < FONT_WIDTH; col++)
+            invert_pixel(target, x + col, y + row, mask);
+
+    if (backbuffer)
+        framebuffer_flush(x, y, FONT_WIDTH, font_height);
+}
+
+static bool cell_fits(uint32_t x, uint32_t y) {
+    return x + FONT_WIDTH <= fb_width && y + framebuffer_font_height() <= fb_height;
+}
+
+static void cursor_hide(void) {
+    if (!cursor_drawn)
+        return;
+
+    invert_cell(cursor_drawn_x, cursor_drawn_y);
+    cursor_drawn = false;
+}
+
+static void cursor_show(void) {
+    if (cursor_drawn || !cursor_enabled || !can_draw() || !cell_fits(cursor_x, cursor_y))
+        return;
+
+    invert_cell(cursor_x, cursor_y);
+
+    cursor_drawn = true;
+    cursor_drawn_x = cursor_x;
+    cursor_drawn_y = cursor_y;
+}
+
+static void fill_rect(uint32_t x, uint32_t y, uint32_t width, uint32_t height, uint32_t color) {
+    if (!can_draw() || x >= fb_width || y >= fb_height)
+        return;
+
+    if (x + width > fb_width)
+        width = fb_width - x;
+
+    if (y + height > fb_height)
+        height = fb_height - y;
+
+    uint8_t* target = draw_target();
+
+    for (uint32_t row = 0; row < height; row++)
+        for (uint32_t col = 0; col < width; col++)
+            store_pixel(target, x + col, y + row, color);
+
+    if (backbuffer)
+        framebuffer_flush(x, y, width, height);
+}
+
+static uint32_t cursor_column(void) {
+    return cursor_x / FONT_WIDTH;
+}
+
+static uint32_t cursor_row(void) {
+    return cursor_y / framebuffer_font_height();
+}
+
+static uint32_t screen_columns(void) {
+    return fb_width / FONT_WIDTH;
+}
+
+static uint32_t screen_rows(void) {
+    return fb_height / framebuffer_font_height();
+}
+
+static uint32_t clamp_u32(int64_t value, uint32_t max) {
+    if (value < 0)
+        return 0;
+
+    return value > (int64_t)max ? max : (uint32_t)value;
+}
+
+void framebuffer_cursor_get(uint32_t* column, uint32_t* row) {
+    *column = cursor_column();
+    *row = cursor_row();
+}
+
+void framebuffer_cursor_set(uint32_t column, uint32_t row) {
+    if (!screen_columns() || !screen_rows())
+        return;
+
+    cursor_hide();
+
+    cursor_x = clamp_u32(column, screen_columns() - 1) * FONT_WIDTH;
+    cursor_y = clamp_u32(row, screen_rows() - 1) * framebuffer_font_height();
+
+    cursor_show();
+}
+
+void framebuffer_cursor_move(int32_t columns, int32_t rows) {
+    framebuffer_cursor_set(
+        clamp_u32((int64_t)cursor_column() + columns, CURSOR_COORD_LIMIT),
+        clamp_u32((int64_t)cursor_row() + rows, CURSOR_COORD_LIMIT)
+    );
+}
+
+void framebuffer_cursor_save(void) {
+    cursor_saved_x = cursor_x;
+    cursor_saved_y = cursor_y;
+}
+
+void framebuffer_cursor_restore(void) {
+    framebuffer_cursor_set(
+        cursor_saved_x / FONT_WIDTH,
+        cursor_saved_y / framebuffer_font_height()
+    );
+}
+
+void framebuffer_cursor_set_visible(bool visible) {
+    if (!visible)
+        cursor_hide();
+
+    cursor_enabled = visible;
+
+    cursor_show();
+}
+
+void framebuffer_erase_chars(uint32_t count, uint32_t bg) {
+    cursor_hide();
+
+    fill_rect(cursor_x, cursor_y, count * FONT_WIDTH, framebuffer_font_height(), bg);
+
+    cursor_show();
+}
+
+void framebuffer_erase_line(framebuffer_erase_mode_t mode, uint32_t bg) {
+    uint32_t font_height = framebuffer_font_height();
+    uint32_t end = cursor_x + FONT_WIDTH;
+
+    cursor_hide();
+
+    if (mode == FRAMEBUFFER_ERASE_TO_END)
+        fill_rect(cursor_x, cursor_y, fb_width - cursor_x, font_height, bg);
+    else if (mode == FRAMEBUFFER_ERASE_TO_CURSOR)
+        fill_rect(0, cursor_y, end, font_height, bg);
+    else
+        fill_rect(0, cursor_y, fb_width, font_height, bg);
+
+    cursor_show();
+}
+
+void framebuffer_erase_display(framebuffer_erase_mode_t mode, uint32_t bg) {
+    uint32_t font_height = framebuffer_font_height();
+
+    cursor_hide();
+
+    if (mode == FRAMEBUFFER_ERASE_TO_END)
+        fill_rect(0, cursor_y + font_height, fb_width, fb_height, bg);
+    else if (mode == FRAMEBUFFER_ERASE_TO_CURSOR)
+        fill_rect(0, 0, fb_width, cursor_y, bg);
+    else
+        fill_rect(0, 0, fb_width, fb_height, bg);
+
+    cursor_show();
+
+    if (mode != FRAMEBUFFER_ERASE_ALL)
+        framebuffer_erase_line(mode, bg);
+}
 
 uint32_t framebuffer_font_height(void) {
     return current_font->charsize;
@@ -122,6 +336,10 @@ void framebuffer_set_graphics(bool on, uint32_t owner_pid) {
     if (on) {
         gfx_owner_pid = owner_pid;
         gfx_mode = true;
+
+        if (!backbuffer)
+            cursor_drawn = false;
+
         return;
     }
 
@@ -410,16 +628,21 @@ void framebuffer_draw_char(uint32_t x, uint32_t y, char c, uint32_t fg, uint32_t
 void framebuffer_delchar(void) {
     uint32_t font_height = framebuffer_font_height();
 
+    cursor_hide();
+
     if (cursor_x >= FONT_WIDTH) {
         cursor_x -= FONT_WIDTH;
     } else if (cursor_y >= font_height) {
         cursor_y -= font_height;
         cursor_x = ((fb_width / FONT_WIDTH) - 1) * FONT_WIDTH;
     } else {
+        cursor_show();
         return;
     }
 
     framebuffer_draw_char(cursor_x, cursor_y, ' ', 0xFFFFFF, 0x000000);
+
+    cursor_show();
 }
 
 void framebuffer_putchar(char c, uint32_t fg, uint32_t bg) {
@@ -440,9 +663,15 @@ void framebuffer_putchar(char c, uint32_t fg, uint32_t bg) {
 
     uint32_t font_height = framebuffer_font_height();
 
+    cursor_hide();
+
     if (c == '\n') {
         cursor_x = 0;
         cursor_y += font_height;
+    } else if (c == '\r') {
+        cursor_x = 0;
+    } else if (c == '\b') {
+        cursor_x -= cursor_x >= FONT_WIDTH ? FONT_WIDTH : 0;
     } else {
         framebuffer_draw_char(cursor_x, cursor_y, c, fg, bg);
 
@@ -454,8 +683,10 @@ void framebuffer_putchar(char c, uint32_t fg, uint32_t bg) {
         }
     }
 
-    if (cursor_y + font_height >= fb_height)
+    if (cursor_y + font_height > fb_height)
         framebuffer_scroll();
+
+    cursor_show();
 }
 
 void framebuffer_printstr(char* str, uint32_t fg, uint32_t bg) {

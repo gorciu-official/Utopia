@@ -47,3 +47,19 @@ extern bool      framebuffer_is_graphics(void);
 
 extern void      fbdev_register(void);
 extern uint32_t  framebuffer_font_width(void);
+
+typedef enum {
+    FRAMEBUFFER_ERASE_TO_END,
+    FRAMEBUFFER_ERASE_TO_CURSOR,
+    FRAMEBUFFER_ERASE_ALL
+} framebuffer_erase_mode_t;
+
+extern void      framebuffer_cursor_get(uint32_t* column, uint32_t* row);
+extern void      framebuffer_cursor_set(uint32_t column, uint32_t row);
+extern void      framebuffer_cursor_move(int32_t columns, int32_t rows);
+extern void      framebuffer_cursor_save(void);
+extern void      framebuffer_cursor_restore(void);
+extern void      framebuffer_cursor_set_visible(bool visible);
+extern void      framebuffer_erase_chars(uint32_t count, uint32_t bg);
+extern void      framebuffer_erase_line(framebuffer_erase_mode_t mode, uint32_t bg);
+extern void      framebuffer_erase_display(framebuffer_erase_mode_t mode, uint32_t bg);

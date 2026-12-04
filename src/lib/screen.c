@@ -114,12 +114,112 @@ static void ansi_apply_sgr(const int* params, const bool* joined, int count) {
     }
 }
 
+static bool ansi_is_escape(const char* s, const char* end) {
+    if (s[0] != '\x1b')
+        return false;
+
+    if (end && s + 1 >= end)
+        return false;
+
+    return s[1] == '[' || s[1] == '7' || s[1] == '8';
+}
+
+static int ansi_param(const int* params, int count, int index) {
+    return index < count && params[index] > 0 ? params[index] : 1;
+}
+
+static int ansi_mode_param(const int* params, int count) {
+    return count > 0 ? params[0] : 0;
+}
+
+static void ansi_move_to_line(int delta) {
+    uint32_t column, row;
+    framebuffer_cursor_get(&column, &row);
+
+    int64_t target = (int64_t)row + delta;
+    framebuffer_cursor_set(0, target < 0 ? 0 : (uint32_t)target);
+}
+
+static void ansi_set_column(int column) {
+    uint32_t current_column, row;
+    framebuffer_cursor_get(&current_column, &row);
+    framebuffer_cursor_set(column - 1, row);
+}
+
+static void ansi_set_row(int row) {
+    uint32_t column, current_row;
+    framebuffer_cursor_get(&column, &current_row);
+    framebuffer_cursor_set(column, row - 1);
+}
+
+static void ansi_erase_display(int mode) {
+    if (mode >= 0 && mode <= 2)
+        framebuffer_erase_display((framebuffer_erase_mode_t)mode, current_bg);
+}
+
+static void ansi_erase_line(int mode) {
+    if (mode >= 0 && mode <= 2)
+        framebuffer_erase_line((framebuffer_erase_mode_t)mode, current_bg);
+}
+
+static void ansi_apply_cursor(unsigned char final_byte, const int* params, int count) {
+    int n = ansi_param(params, count, 0);
+
+    switch (final_byte) {
+    case 'A': framebuffer_cursor_move(0, -n); break;
+    case 'B':
+    case 'e': framebuffer_cursor_move(0, n); break;
+    case 'C':
+    case 'a': framebuffer_cursor_move(n, 0); break;
+    case 'D': framebuffer_cursor_move(-n, 0); break;
+    case 'E': ansi_move_to_line(n); break;
+    case 'F': ansi_move_to_line(-n); break;
+    case 'G':
+    case '`': ansi_set_column(n); break;
+    case 'd': ansi_set_row(n); break;
+    case 'H':
+    case 'f': framebuffer_cursor_set(ansi_param(params, count, 1) - 1, n - 1); break;
+    case 'J': ansi_erase_display(ansi_mode_param(params, count)); break;
+    case 'K': ansi_erase_line(ansi_mode_param(params, count)); break;
+    case 'X': framebuffer_erase_chars(n, current_bg); break;
+    case 's': framebuffer_cursor_save(); break;
+    case 'u': framebuffer_cursor_restore(); break;
+    }
+}
+
+static void ansi_apply_private_mode(unsigned char final_byte, const int* params, int count) {
+    if (final_byte != 'h' && final_byte != 'l')
+        return;
+
+    for (int i = 0; i < count; i++)
+        if (params[i] == 25)
+            framebuffer_cursor_set_visible(final_byte == 'h');
+}
+
+static bool ansi_apply_short_escape(const char** str) {
+    char kind = (*str)[1];
+
+    if (kind != '7' && kind != '8')
+        return false;
+
+    if (kind == '7')
+        framebuffer_cursor_save();
+    else
+        framebuffer_cursor_restore();
+
+    *str += 2;
+    return true;
+}
+
 static void parse_ansi(const char** str, const char* end) {
+    if (ansi_apply_short_escape(str))
+        return;
+
     const char* s = *str + 2;
 
-    bool private_sequence = false;
+    char prefix = 0;
     if (ansi_has_more(s, end) && (*s == '?' || *s == '<' || *s == '=' || *s == '>')) {
-        private_sequence = true;
+        prefix = *s;
         s++;
     }
 
@@ -165,21 +265,25 @@ static void parse_ansi(const char** str, const char* end) {
 
     s++;
 
-    if (final_byte == 'm' && !private_sequence) {
-        if (count < ANSI_MAX_PARAMS) {
-            params[count] = has_current ? current : 0;
-            joined[count] = false;
-            count++;
-        }
-        ansi_apply_sgr(params, joined, count);
+    if (count < ANSI_MAX_PARAMS) {
+        params[count] = has_current ? current : 0;
+        joined[count] = false;
+        count++;
     }
+
+    if (prefix == '?')
+        ansi_apply_private_mode(final_byte, params, count);
+    else if (!prefix && final_byte == 'm')
+        ansi_apply_sgr(params, joined, count);
+    else if (!prefix)
+        ansi_apply_cursor(final_byte, params, count);
 
     *str = s;
 }
 
 static void print_string_internal(const char* str) {
     while (*str) {
-        if (str[0] == '\x1b' && str[1] == '[') {
+        if (ansi_is_escape(str, NULL)) {
             parse_ansi(&str, NULL);
         } else {
             framebuffer_putchar(*str, current_fg, current_bg);
@@ -192,7 +296,7 @@ static void print_string_internal_limit(const char* str, uint64_t size) {
     const char* end = str + size;
 
     while (str < end) {
-        if (str + 1 < end && str[0] == '\x1b' && str[1] == '[') {
+        if (ansi_is_escape(str, end)) {
             parse_ansi(&str, end);
         } else {
             framebuffer_putchar(*str, current_fg, current_bg);
@@ -249,7 +353,7 @@ static void vprintf(const char* fmt, va_list args) {
                 }
                 case '%': framebuffer_putchar('%', current_fg, current_bg); break;
             }
-        } else if (fmt[0] == '\x1b' && fmt[1] == '[') {
+        } else if (ansi_is_escape(fmt, NULL)) {
             parse_ansi(&fmt, NULL);
             continue;
         } else {
