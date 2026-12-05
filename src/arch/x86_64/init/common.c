@@ -3,9 +3,7 @@
 #include <drivers/arch-specific/pci.h>
 #include <arch/common.h>
 #include <arch/x86_64/common.h>
-#include <arch/x86_64/timer.h>
-
-extern void lapic_mark_cpu_online(void);
+#include <arch/x86_64/clock.h>
 
 void arch_early_init() {
     enable_simd_extensions();
@@ -32,6 +30,7 @@ void arch_ap_init() {
     enable_umip();
     init_syscall();
     lapic_mark_cpu_online();
+    clock_init_cpu();
 }
 
 void arch_late_init() {
@@ -43,9 +42,4 @@ void arch_general_init() {
 #ifdef CONFIG_PCI
     pci_log();
 #endif
-}
-
-uint64_t arch_get_ns_time() {
-    uint64_t tsc_get_ns_time();
-    return tsc_get_ns_time();
 }

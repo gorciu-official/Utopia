@@ -1,9 +1,9 @@
 #include <types.h>
 #include <lib/screen.h>
 #include <arch/common.h>
+#include <drivers/clock.h>
 
 extern void arch_init_interrupts();
-extern void timer_init();
 
 extern cpu_t cpus[CPU_ARCH_MAX_CPUS];
 extern uint8_t kernel_stacks[CPU_ARCH_MAX_CPUS][16384];
@@ -25,7 +25,6 @@ void arch_early_init() {
     asm volatile("csrw sscratch, zero");
 
     arch_init_interrupts();
-    timer_init();
 }
 
 void arch_general_init() {
@@ -48,5 +47,5 @@ void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
 
 void arch_ap_init() {
     arch_init_interrupts();
-    timer_init();
+    clock_init_cpu();
 }
