@@ -80,7 +80,7 @@ uint64_t calibrate_tsc(uint64_t delay_ms) {
 
     uint64_t calibval = (end - start) * 1000ULL / delay_ms;
 
-    printk(KMT_LOG, "Clock", "Invariant TSC clock source calibrated to %p Hz", calibval);
+    printk(KMT_DEBUG, "Clock", "Invariant TSC clock source calibrated to %p Hz", calibval);
 
     return calibval;
 }
@@ -91,7 +91,7 @@ static bool tsc_initialized = false;
 
 void tsc_init() {
     if (!has_invariant_tsc()) {
-        return printk(KMT_LOG, "Clock", "Warning: invariant TSC not present, clock will return 0. PIT is no longer a clock source.");
+        return printk(KMT_WARNING, "Clock", "Invariant TSC not present, clock will return 0. PIT is no longer a clock source.");
     }
 
     tsc_frequency = calibrate_tsc(50);

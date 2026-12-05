@@ -34,7 +34,7 @@ int vfs_register_driver(filesystem_driver_t* driver) {
     if (g_driver_count >= MAX_DRIVERS) return -VFS_ENOMEM;
 
     g_drivers[g_driver_count++] = driver;
-    printk(KMT_LOG, "Filesystem", "Registered filesystem driver: %s", driver->name);
+    printk(KMT_DEBUG, "Filesystem", "Registered filesystem driver: %s", driver->name);
     return 0;
 }
 

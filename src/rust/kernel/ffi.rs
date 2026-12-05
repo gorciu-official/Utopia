@@ -6,8 +6,9 @@ use core::ffi::{c_char, c_void};
 pub enum KernelMessageType {
     Log = 0, // KMT_LOG
     Error = 1, // KMT_ERROR
-    Debug = 2, // KMT_DEBUG
-    // probably should include KMT_EXTRA_DEBUG in the future 
+    Warning = 2, // KMT_WARNING
+    Debug = 3, // KMT_DEBUG
+    // probably should include KMT_EXTRA_DEBUG in the future
 }
 
 #[repr(C)]

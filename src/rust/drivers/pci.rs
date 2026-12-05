@@ -5,7 +5,7 @@
 // THIS IS NOT A COMPLETE PCI DRIVER IT ONLY SCANS FOR PCI DEVICES AND PRINTS THEM OUT AS LOGS
 
 use crate::arch::pmio::{arch_inl, arch_outl};
-use crate::kernel::ffi::{KernelMessageType::Log, printk};
+use crate::kernel::ffi::{KernelMessageType::Debug, printk};
 use alloc::vec::Vec;
 
 const PCI_CONFIG_ADDRESS: u16 = 0xCF8;
@@ -92,7 +92,7 @@ pub unsafe extern "C" fn pci_log() {
     for dev in devices.iter() {
         unsafe {
             printk(
-                Log,
+                Debug,
                 c"PCI".as_ptr(),
                 c"Bus:%x Device:%x Function:%x Vendor: %x Device: %x".as_ptr(),
                 dev.bus as u32,
