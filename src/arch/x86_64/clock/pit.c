@@ -17,6 +17,8 @@
 
 #define PIC1_DATA         0x21
 
+static volatile uint64_t pit_ticks = 0;
+
 void pit_start_countdown_ms(uint32_t ms) {
     if (ms > PIT_MAX_COUNTDOWN_MS)
         ms = PIT_MAX_COUNTDOWN_MS;
@@ -61,10 +63,21 @@ static bool pit_deinitialize(void) {
     return true;
 }
 
+void pit_increase_ticks(void) {
+    pit_ticks++;
+}
+
+uint64_t pit_get_ns_time(void) {
+    uint64_t ticks = pit_ticks;
+
+    return (ticks * 1000000000ULL) / PIT_TICK_HZ;
+}
+
 clock_device_t pit_clock_device = {
     .name = "PIT",
-    .type = CLOCK_EVENT,
+    .type = CLOCK_SOURCE_EVENT,
     .initialize = pit_initialize,
     .deinitialize = pit_deinitialize,
     .is_supported = pit_is_supported,
+    .get_ns_time = pit_get_ns_time
 };
