@@ -850,6 +850,9 @@ extern SYSCALL_DEFINE_LINUX(fcntl);
 extern SYSCALL_DEFINE_LINUX(unlinkat);
 extern SYSCALL_DEFINE_LINUX(unlink);
 extern SYSCALL_DEFINE_LINUX(rmdir);
+extern SYSCALL_DEFINE_LINUX(epoll_create1);
+extern SYSCALL_DEFINE_LINUX(epoll_ctl);
+extern SYSCALL_DEFINE_LINUX(epoll_pwait);
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 static const syscall_fn_t syscall_linux_table[] = {
@@ -864,7 +867,8 @@ static const syscall_fn_t syscall_linux_table[] = {
     [10]  = syscall_linux_mprotect,
     [11]  = syscall_linux_munmap,
     [12]  = syscall_linux_brk,
-    [13]  = syscall_linux_stub_unimplemented,
+    [13]  = syscall_linux_rt_sigaction,
+    [14]  = syscall_linux_rt_sigprocmask,
     [16]  = syscall_linux_ioctl,
     [17]  = syscall_linux_pread64,
     [20]  = syscall_linux_writev,
@@ -912,6 +916,8 @@ static const syscall_fn_t syscall_linux_table[] = {
     [228] = syscall_linux_clock_gettime,
     [230] = syscall_linux_clock_nanosleep,
     [231] = syscall_linux_exit,
+    [232] = syscall_linux_epoll_pwait,
+    [233] = syscall_linux_epoll_ctl,
     [234] = syscall_linux_tgkill,
     [247] = syscall_linux_waitid,
     [257] = syscall_linux_openat,
@@ -919,6 +925,8 @@ static const syscall_fn_t syscall_linux_table[] = {
     [263] = syscall_linux_unlinkat,
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
+    [281] = syscall_linux_epoll_pwait,
+    [291] = syscall_linux_epoll_create1,
     [292] = syscall_linux_dup3,
     [293] = syscall_linux_pipe2,
     [273] = syscall_linux_stub_unimplemented,
@@ -946,6 +954,9 @@ SYSCALL_ABI_DEFINE(linux, syscall_linux_table, syscall_linux_to_sregs, syscall_s
 static const syscall_fn_t syscall_linux_table[] = {
     [17]  = syscall_linux_getcwd,
     [23]  = syscall_linux_dup,
+    [20]  = syscall_linux_epoll_create1,
+    [21]  = syscall_linux_epoll_ctl,
+    [22]  = syscall_linux_epoll_pwait,
     [24]  = syscall_linux_dup3,
     [25]  = syscall_linux_fcntl,
     [29]  = syscall_linux_ioctl,
