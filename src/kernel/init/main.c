@@ -12,6 +12,8 @@
 #include <mm/pmm.h>
 
 #include <drivers/framebuffer.h>
+#include <drivers/clock.h>
+
 #include <fs/filesystem.h>
 #include <fs/devtmpfs.h>
 #include <fs/procfs.h>
@@ -49,6 +51,7 @@ void kmain(common_boot_structure_t* cbs) {
 
     // cpu init
     arch_early_init();
+    clock_init();
 
     // misc init
 #if BOOTLOADER == BOOTLOADER_CODE_GRUB

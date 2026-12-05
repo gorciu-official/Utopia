@@ -5,6 +5,7 @@
 #include <fs/filesystem.h>
 #include <lib/spinlock.h>
 #include <lib/string.h>
+#include <drivers/clock.h>
 #include <mm/pmm.h>
 #include <mm/user.h>
 
@@ -218,14 +219,14 @@ SYSCALL_DEFINE_LINUX(epoll_pwait) {
     if (!uevents) return SCRC(-EFAULT);
 
     struct epoll_event ready[MAX_FILES_PER_PROCESS];
-    uint64_t deadline = arch_get_ns_time() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0) * NS_PER_MS;
+    uint64_t deadline = clock_get_ns_time() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0) * NS_PER_MS;
 
     int count;
     for (;;) {
         count = epoll_collect(process, ep, ready, maxevents);
         if (count > 0 || timeout_ms == 0) break;
 
-        uint64_t now = arch_get_ns_time();
+        uint64_t now = clock_get_ns_time();
         if (timeout_ms > 0 && now >= deadline) break;
 
         uint64_t wake = now + EPOLL_POLL_INTERVAL_NS;
