@@ -4,7 +4,7 @@ Utopia is a (probably good) 64-bit operating system kernel.
 
 <div align="center">
     <a href="https://github.com/gorciu-official/Utopia/releases/latest">
-        <img src="https://github.com/gorciu-official/Utopia/blob/main/docs/assets/screenshot.png?raw=true">
+        <img src="https://github.com/gorciu-official/Utopia/blob/main/docs/assets/screenshot.png?raw=true" />
     </a>
 
 [More screenshots](#more-screenshots)
@@ -72,6 +72,12 @@ Some checked programs and applications are listed here.
 **DOOM (yay):**
 
 ![DOOM](./docs/assets/ss-doom.png)
+
+**systemd:**
+
+![systemd](./docs/assets/ss-systemd.png)
+
+*although it doesn't fully work as shown in the image, it still gets quite far in initialization before freezing*
 
 ## Additional notes
 
