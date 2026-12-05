@@ -29,6 +29,7 @@
 #define VFS_DT_CHR        2
 #define VFS_DT_DIR        4
 #define VFS_DT_REG        8
+#define VFS_DT_LNK       10
 
 typedef enum {
     VNODE_TYPE_FILE = 0,

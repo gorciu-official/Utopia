@@ -1,4 +1,5 @@
 #include <lib/string.h>
+#include <mm/pmm.h>
 #include <mm/user.h>
 
 #include <exec/scheduler.h>
@@ -192,6 +193,7 @@ SYSCALL_DEFINE_LINUX(sysinfo) {
     memset(&info, 0, sizeof(info));
     info.uptime   = (int64_t)(arch_get_ns_time() / LINUX_NS_PER_SEC);
     info.mem_unit = 1;
+    memory_get_stats(&info.totalram, &info.freeram);
 
     if (copy_to_user(process, uinfo, &info, sizeof(info)) != 0)
         return SCRC(-EFAULT);

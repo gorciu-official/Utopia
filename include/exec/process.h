@@ -57,6 +57,7 @@ void process_init(void);
 
 bool process_get_info(uint32_t pid, process_info_t* out);
 int process_list_pids(uint32_t* out, int max);
+int process_list_fds(uint32_t pid, int* out, int max);
 
 void fd_entry_ref(file_desc_t* fd);
 void fd_entry_release(file_desc_t* fd);

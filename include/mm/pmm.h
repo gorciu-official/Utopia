@@ -16,6 +16,7 @@ uintptr_t kernel_virt_to_phys(void* addr);
 uintptr_t kernel_page_table_phys(void);
 
 void* page_alloc(uint64_t pages);
+void memory_get_stats(uint64_t* total_bytes, uint64_t* free_bytes);
 uint64_t* pt_pool_alloc(void);
 
 #if BOOTLOADER == BOOTLOADER_CODE_LIMINE

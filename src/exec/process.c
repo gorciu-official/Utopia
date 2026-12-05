@@ -9,6 +9,7 @@
 #include <lib/string.h>
 #include <lib/spinlock.h>
 #include <fs/filesystem.h>
+#include <fs/procfs.h>
 #include <drivers/framebuffer.h>
 #include <drivers/keyboard.h>
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
@@ -65,6 +66,25 @@ int process_list_pids(uint32_t* out, int max) {
 
     for (process_t* p = process_list_head; p && count < max; p = p->next)
         out[count++] = p->pid;
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return count;
+}
+
+int process_list_fds(uint32_t pid, int* out, int max) {
+    int count = 0;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p; p = p->next) {
+        if (p->pid != pid) continue;
+
+        for (int i = 0; i < MAX_FILES_PER_PROCESS && count < max; i++)
+            if (p->fds[i].used) out[count++] = i;
+        break;
+    }
 
     spinlock_release(&process_lock);
     arch_restore_interrupts(irq);
@@ -458,6 +478,11 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
 int process_resolve_at(process_t* proc, int dirfd, const char* path, char* out) {
     if (!proc || !path || !out) {
         return -VFS_EINVAL;
+    }
+
+    char expanded[VFS_PATH_MAX];
+    if (procfs_expand_self(path, proc->pid, expanded) == 0) {
+        path = expanded;
     }
 
     if (path[0] == '/' || path[0] == '\0' || dirfd == VFS_AT_FDCWD) {

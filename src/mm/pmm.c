@@ -390,6 +390,25 @@ void* malloc(size_t size) {
     return result;
 }
 
+void memory_get_stats(uint64_t* total_bytes, uint64_t* free_bytes) {
+    uint64_t total = 0;
+    uint64_t available = 0;
+
+    uint64_t flags = arch_save_interrupts();
+    spinlock_acquire(&spin);
+
+    for (heap_block_t* block = head; block; block = block->next) {
+        total += block->size + sizeof(heap_block_t);
+        if (block->free) available += block->size;
+    }
+
+    spinlock_release(&spin);
+    arch_restore_interrupts(flags);
+
+    *total_bytes = total;
+    *free_bytes = available;
+}
+
 void* calloc(size_t num, size_t size) {
     size_t total_size = num * size;
     void* ptr = malloc(total_size);

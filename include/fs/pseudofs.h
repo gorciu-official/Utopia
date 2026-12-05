@@ -46,6 +46,7 @@ typedef struct pseudofs_node {
 
     const pseudofs_dynamic_t* dynamic;
     struct pseudofs_node* cache;
+    uint8_t dirent_type;
 
     int refs;
     bool detached;

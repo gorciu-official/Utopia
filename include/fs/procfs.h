@@ -12,3 +12,4 @@ int procfs_unregister(const char* path);
 pseudofs_t* procfs_instance(void);
 
 int procfs_parse_fd_path(const char* path, uint32_t pid);
+int procfs_expand_self(const char* path, uint32_t pid, char* out);

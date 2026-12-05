@@ -347,6 +347,8 @@ static int pseudofs_lookup(vnode_t* parent, const char* name, vnode_t** result) 
 }
 
 static uint8_t dirent_type(pseudofs_node_t* node) {
+    if (node->dirent_type) return node->dirent_type;
+
     if (node->target) {
         if (node->target->type == VNODE_TYPE_DIR) return VFS_DT_DIR;
         if (node->target->type == VNODE_TYPE_FIFO) return VFS_DT_FIFO;

@@ -18,7 +18,7 @@ static bool parse_pid(const char* name, uint32_t* pid) {
     return digits > 0;
 }
 
-static void format_u64(char* out, uint64_t value) {
+void procfs_format_u64(char* out, uint64_t value) {
     char digits[21];
     int i = sizeof(digits) - 1;
 
@@ -62,7 +62,7 @@ static int list_pids(pseudofs_node_t* dir, uint64_t index, char* name, size_t ca
     if (index >= (uint64_t)count) return -1;
 
     sort_pids(pids, count);
-    format_u64(name, pids[index]);
+    procfs_format_u64(name, pids[index]);
     return 0;
 }
 
@@ -100,6 +100,7 @@ static void populate_pid(pseudofs_node_t* node) {
 
     pseudofs_add_file(node, "comm", show_comm, 0, (void*)(uintptr_t)pid);
     pseudofs_add_file(node, "status", show_status, 0, (void*)(uintptr_t)pid);
+    procfs_register_fd_directory(node, pid);
 }
 
 static const pseudofs_dynamic_t pid_directories = {
