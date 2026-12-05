@@ -460,7 +460,9 @@ void scheduler_wait(wait_queue_t* wq, uint64_t seq) {
     arch_restore_interrupts(flags);
 #else
     (void)wq; (void)seq;
+    __asm__ volatile("csrsi sstatus, 2" ::: "memory");
     arch_wfi();
+    __asm__ volatile("csrci sstatus, 2" ::: "memory");
 #endif
 }
 
