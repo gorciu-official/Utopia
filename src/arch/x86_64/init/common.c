@@ -5,14 +5,16 @@
 #include <arch/x86_64/common.h>
 #include <arch/x86_64/timer.h>
 
+extern void lapic_mark_cpu_online(void);
+
 void arch_early_init() {
     enable_simd_extensions();
     gdt_init();
     pic_remap(0x20, 0x28);
     idt_init();
-    timer_init(100);
     enable_umip();
     init_syscall();
+    lapic_mark_cpu_online();
 }
 
 #ifdef CONFIG_SMP
@@ -27,9 +29,9 @@ void arch_ap_init() {
     enable_simd_extensions();
     gdt_init();
     idt_init();
-    timer_init(100);
     enable_umip();
     init_syscall();
+    lapic_mark_cpu_online();
 }
 
 void arch_late_init() {

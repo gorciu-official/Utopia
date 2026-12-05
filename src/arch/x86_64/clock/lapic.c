@@ -3,6 +3,7 @@
 #include <exec/scheduler.h>
 #include <lib/screen.h>
 #include <mm/pmm.h>
+#include <arch/common.h>
 
 extern uint64_t tsc_get_ns_time();
 extern bool has_invariant_tsc();
@@ -96,9 +97,34 @@ void lapic_init(void) {
     lapic_ready = true;
 }
 
+#define LAPIC_ICR_LOW        0x300
+#define LAPIC_ICR_HIGH       0x310
+#define ICR_DELIVERY_NMI     (4u << 8)
+#define ICR_LEVEL_ASSERT     (1u << 14)
+#define ICR_SEND_PENDING     (1u << 12)
+
+static volatile uint8_t lapic_cpu_online[CPU_ARCH_MAX_CPUS];
+
+void lapic_mark_cpu_online(void) {
+    lapic_cpu_online[current_processor_id()] = 1;
+}
+
+static void lapic_wait_icr_idle(void) {
+    while (lapic_read(LAPIC_ICR_LOW) & ICR_SEND_PENDING)
+        asm volatile("pause");
+}
+
 void lapic_broadcast_nmi(void) {
     if (!lapic_ready) return;
 
-    lapic_write(0x310, 0);
-    lapic_write(0x300, (3u << 18) | (1u << 14) | (4u << 8));
+    uint32_t self = current_processor_id();
+
+    for (uint32_t id = 0; id < CPU_ARCH_MAX_CPUS; id++) {
+        if (id == self || !lapic_cpu_online[id])
+            continue;
+
+        lapic_wait_icr_idle();
+        lapic_write(LAPIC_ICR_HIGH, id << 24);
+        lapic_write(LAPIC_ICR_LOW, ICR_LEVEL_ASSERT | ICR_DELIVERY_NMI);
+    }
 }

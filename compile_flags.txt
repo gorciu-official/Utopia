@@ -16,4 +16,6 @@
 -MMD
 -MP
 
+-mcmodel=kernel
+
 -g
