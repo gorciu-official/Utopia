@@ -1,6 +1,8 @@
 #include <config.h>
 #include <drivers/arch-specific/acpi.h>
 #include <drivers/arch-specific/pci.h>
+#include <drivers/clock.h>
+#include <lib/screen.h>
 #include <arch/common.h>
 #include <arch/x86_64/common.h>
 #include <arch/x86_64/clock.h>
@@ -18,7 +20,19 @@ void arch_early_init() {
 #ifdef CONFIG_SMP
 void arch_boot_aps() {
     uint8_t ids[CPU_ARCH_MAX_CPUS];
-    uint32_t count = acpi_get_cpus(ids, CPU_ARCH_MAX_CPUS);
+    int32_t count = acpi_get_cpus(ids, CPU_ARCH_MAX_CPUS);
+
+    if (count == -1) {
+        printk(KMT_WARNING, "SMP", "Auch!!! Due to an ACPI issue, the kernel could not bring up APs on your system! Either your");
+        printk(KMT_WARNING, "SMP", "machine is extremely old and does not support ACPI or this is a bug in Utopia. Please check");
+        printk(KMT_WARNING, "SMP", "whether your machine supports it; if not - file a bug report at:");
+        printk(KMT_WARNING, "SMP", "  - https://github.com/gorciu-official/Utopia/issues/new");
+        clock_busy_wait_ns(2000000000);
+        return;
+    } else if (count == 0)
+        // signlethreaded system, continue without doing anything
+        return;
+
     return boot_all_aps(ids, count);
 }
 #endif

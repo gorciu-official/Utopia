@@ -118,7 +118,7 @@ ACPI_DEFINE_FIND_TABLE_FUNCTION(hpet, ACPI_HPET_SIGNATURE, acpi_hpet_t);
 
 int acpi_get_cpus(uint8_t* apic_ids, int max_cpus) {
     if (!madt)
-        return 0;
+        return -1;
 
     int count = 0;
 
