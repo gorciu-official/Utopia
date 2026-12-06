@@ -29,7 +29,7 @@ opt CONFIG_PCI(bool) {
 
 opt CONFIG_ACPI_AML(bool) {
     display: "ACPI AML interpretter support (on supported architectures)"
-    default: true 
+    default: false 
     within: CONFIG_DRIVERS
 }
 
