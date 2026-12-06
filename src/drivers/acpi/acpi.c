@@ -32,8 +32,8 @@ static acpi_rsdp_t* scan_region(uintptr_t start, uintptr_t end) {
             if (!acpi_checksum(rsdp, 20))
                 continue;
 
-            if (rsdp->revision >= 2 && rsdp->length >= 36) {
-                if (!acpi_checksum(rsdp, rsdp->length))
+            if (rsdp->revision >= 2) {
+                if (rsdp->length < 36 || !acpi_checksum(rsdp, rsdp->length))
                     continue;
             }
 
@@ -55,10 +55,7 @@ acpi_rsdp_t* find_rsdp(void) {
         if (r) return r;
     }
 
-    // TODO: there has to be a better way for this tho,
-    //       it works in QEMU and in real hardware but
-    //       is quite dirty
-    printk(KMT_LOG, "ACPI", "Searching BIOS region");
+    printk(KMT_WARNING, "ACPI", "ACPI RSDT not found in EBDA, searching BIOS region");
     return scan_region(0xE0000, 0x100000);
 }
 
