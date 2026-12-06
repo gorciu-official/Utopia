@@ -8,8 +8,8 @@
 #include <exec/process.h>
 #include <mm/fault.h>
 #include <kernel/panic.h>
+#include <arch/x86_64/clock.h>
 
-extern registers_t* lapic_timer_handler(registers_t* regs);
 extern void arch_com1_handler();
 
 static uint16_t pic_read_isr(void) {
@@ -87,6 +87,7 @@ registers_t* isr_handler(registers_t* regs) {
 
     // -- hardware interrupts
     if (regs->int_no == 32) {
+        pit_increase_ticks();
         regs = scheduler_schedule(regs);
     } else if (regs->int_no == 33) {
 #ifdef CONFIG_IO_PS2_KEYBOARD_SUPPORT

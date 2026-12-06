@@ -2,6 +2,7 @@
 #include <lib/extensions.h>
 #include <lib/screen.h>
 #include <drivers/framebuffer.h>
+#include <drivers/clock.h>
 #include <lib/arguments.h>
 #include <lib/numbers.h>
 #include <arch/common.h>
@@ -405,7 +406,7 @@ void printk(const kernel_message_type_t type, const char* module, const char *fm
         return;
     }
 
-    uint64_t ticks = arch_get_ns_time();
+    uint64_t ticks = clock_get_ns_time();
     uint64_t seconds = ticks / 1000000000;
     uint64_t milliseconds = (ticks % 1000000000) / 1000000;
     char time_str[32];

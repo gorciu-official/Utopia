@@ -1,6 +1,9 @@
 #include <lib/string.h>
+
 #include <mm/pmm.h>
 #include <mm/user.h>
+
+#include <drivers/clock.h>
 
 #include <exec/scheduler.h>
 
@@ -74,7 +77,7 @@ SYSCALL_DEFINE_LINUX(clock_gettime) {
             return SCRC(-EINVAL);
     }
 
-    uint64_t ns = arch_get_ns_time();
+    uint64_t ns = clock_get_ns_time();
     struct linux_timespec ts;
     ts.tv_sec  = (int64_t)(ns / LINUX_NS_PER_SEC);
     ts.tv_nsec = (int64_t)(ns % LINUX_NS_PER_SEC);
@@ -91,7 +94,7 @@ SYSCALL_DEFINE_LINUX(gettimeofday) {
     void* utv = (void*)regs->arg1;
     if (!utv) return SCRC(0);
 
-    uint64_t ns = arch_get_ns_time();
+    uint64_t ns = clock_get_ns_time();
     struct linux_timeval tv;
     tv.tv_sec  = (int64_t)(ns / LINUX_NS_PER_SEC);
     tv.tv_usec = (int64_t)(ns % LINUX_NS_PER_SEC / LINUX_NS_PER_USEC);
@@ -105,7 +108,7 @@ SYSCALL_DEFINE_LINUX(gettimeofday) {
 SYSCALL_DEFINE_LINUX(time) {
     (void)thread;
 
-    int64_t seconds = (int64_t)(arch_get_ns_time() / LINUX_NS_PER_SEC);
+    int64_t seconds = (int64_t)(clock_get_ns_time() / LINUX_NS_PER_SEC);
     void* utime = (void*)regs->arg1;
 
     if (utime && copy_to_user(process, utime, &seconds, sizeof(seconds)) != 0)
@@ -127,7 +130,7 @@ SYSCALL_DEFINE_LINUX(nanosleep) {
     if (req.tv_sec < 0 || req.tv_nsec < 0 || req.tv_nsec >= (int64_t)LINUX_NS_PER_SEC)
         return SCRC(-EINVAL);
 
-    scheduler_sleep_until(arch_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)req.tv_sec + (uint64_t)req.tv_nsec);
+    scheduler_sleep_until(clock_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)req.tv_sec + (uint64_t)req.tv_nsec);
 
     struct linux_timespec rem = {0};
     if (urem && copy_to_user(process, urem, &rem, sizeof(rem)) != 0)
@@ -168,7 +171,7 @@ SYSCALL_DEFINE_LINUX(clock_nanosleep) {
     if (sec < 0 || nsec < 0 || nsec >= (int64_t)LINUX_NS_PER_SEC)
         return SCRC(-EINVAL);
 
-    uint64_t base = (flags & LINUX_TIMER_ABSTIME) ? 0 : arch_get_ns_time();
+    uint64_t base = (flags & LINUX_TIMER_ABSTIME) ? 0 : clock_get_ns_time();
     uint64_t span = LINUX_NS_PER_SEC * (uint64_t)sec + (uint64_t)nsec;
     uint64_t deadline;
 
@@ -191,7 +194,7 @@ SYSCALL_DEFINE_LINUX(sysinfo) {
 
     struct linux_sysinfo info;
     memset(&info, 0, sizeof(info));
-    info.uptime   = (int64_t)(arch_get_ns_time() / LINUX_NS_PER_SEC);
+    info.uptime   = (int64_t)(clock_get_ns_time() / LINUX_NS_PER_SEC);
     info.mem_unit = 1;
     memory_get_stats(&info.totalram, &info.freeram);
 

@@ -1,6 +1,7 @@
 #include <types.h>
+#include <drivers/clock.h>
 #include <arch/x86_64/common.h>
-#include <arch/x86_64/pmio.h>
+#include <arch/x86_64/clock.h>
 #include <lib/screen.h>
 
 bool has_invariant_tsc() {
@@ -60,55 +61,50 @@ uint64_t tsc_delta_ns(uint64_t start, uint64_t end, uint64_t tsc_hz) {
     return invariant_tsc_to_ns(ticks, tsc_hz);
 }
 
-uint64_t calibrate_tsc(uint64_t delay_ms) {
-    const uint32_t pit_hz = 1193182;
-
-    if (delay_ms > 50)
-        delay_ms = 50;
-
-    uint32_t count = (uint32_t)((uint64_t)pit_hz * delay_ms / 1000);
-
-    arch_outb(0x61, (arch_inb(0x61) & 0xFC) | 0x01);
-    arch_outb(0x43, 0xB0);
-    arch_outb(0x42, (uint8_t)(count & 0xFF));
-    arch_outb(0x42, (uint8_t)((count >> 8) & 0xFF));
+static uint64_t calibrate_tsc(uint64_t delay_ms) {
+    pit_start_countdown_ms((uint32_t)delay_ms);
 
     uint64_t start = read_tsc();
-    while (!(arch_inb(0x61) & 0x20))
+    while (!pit_countdown_finished())
         continue;
     uint64_t end = read_tsc();
 
     uint64_t calibval = (end - start) * 1000ULL / delay_ms;
 
-    printk(KMT_DEBUG, "Clock", "Invariant TSC clock source calibrated to %p Hz", calibval);
+    printk(KMT_DEBUG, "Clock", "Invariant TSC: Clock source calibrated to %p Hz", calibval);
 
     return calibval;
 }
 
 static uint64_t tsc_frequency = 0;
 static uint64_t tsc_boot_value = 0;
-static bool tsc_initialized = false;
 
-void tsc_init() {
-    if (!has_invariant_tsc()) {
-        return printk(KMT_WARNING, "Clock", "Invariant TSC not present, clock will return 0. PIT is no longer a clock source.");
-    }
+static bool tsc_is_supported(void) {
+    return has_invariant_tsc();
+}
 
+static bool tsc_initialize(void) {
     tsc_frequency = calibrate_tsc(50);
+
+    if (!tsc_frequency)
+        return false;
 
     tsc_boot_value = read_tsc();
 
-    tsc_initialized = true;
+    return true;
 }
 
-uint64_t tsc_get_ns_time() {
-    if (!has_invariant_tsc() || !tsc_initialized)
-        return 0;
-
-    uint64_t now = read_tsc();
-
+static uint64_t tsc_get_ns_time(void) {
     return invariant_tsc_to_ns(
-        now - tsc_boot_value,
+        read_tsc() - tsc_boot_value,
         tsc_frequency
     );
 }
+
+clock_device_t tsc_clock_device = {
+    .name = "Invariant TSC",
+    .type = CLOCK_SOURCE,
+    .initialize = tsc_initialize,
+    .is_supported = tsc_is_supported,
+    .get_ns_time = tsc_get_ns_time,
+};
