@@ -8,6 +8,7 @@
 #include <exec/process.h>
 #include <mm/fault.h>
 #include <kernel/panic.h>
+#include <kernel/traps.h>
 #include <arch/x86_64/clock.h>
 
 extern void arch_com1_handler();
@@ -23,14 +24,6 @@ static uint16_t pic_read_isr(void) {
 #define PF_ERR_USER    (1 << 2)
 #define PF_ERR_FETCH   (1 << 4)
 
-static bool lazy_fault_resolved(registers_t* regs) {
-    if (!(regs->err_code & PF_ERR_USER) || (regs->err_code & PF_ERR_PRESENT)) return false;
-
-    bool write = regs->err_code & PF_ERR_WRITE;
-    bool fetch = regs->err_code & PF_ERR_FETCH;
-    return vm_fault_in(process_get_current(), read_pf_addr(), write, fetch) == 0;
-}
-
 registers_t* isr_handler(registers_t* regs) {
     // -- panic killer
     if (regs->int_no == 2) {
@@ -42,20 +35,15 @@ registers_t* isr_handler(registers_t* regs) {
 
     // -- cpu exceptions
     if (regs->int_no < 32) {
-        if (regs->int_no == 14 && lazy_fault_resolved(regs)) {
-            return regs;
-        } else if (
-            (regs->int_no == 14 && regs->err_code & (1 << 2))
-        ) {
-            locked_printf(
-                "Segmentation fault at %p (%s %p; %s)\n", regs->rip,
-                (regs->err_code & (1 << 1)) ? "writing to" : "reading",
-                read_pf_addr(),
-                (regs->err_code & (1 << 0)) ? "protection violation" : "non-present"
-            );
-            thread_exit_status(11);
-            return scheduler_schedule(regs);
-        } else if (
+        if (regs->int_no == 14) {
+            return trap_try_handle_page_fault((trap_page_fault_info_t){
+                .addr = read_pf_addr(), .user = regs->err_code & PF_ERR_USER,
+                .write = regs->err_code & PF_ERR_WRITE, .fetch = regs->err_code & PF_ERR_FETCH,
+                .lazy_resolution_possible = !(regs->err_code & PF_ERR_PRESENT)
+            }, regs);
+        }
+
+        if (
             (regs->int_no == 13 && (regs->cs & 3) == 3)
         ) {
             locked_printf(
@@ -64,9 +52,9 @@ registers_t* isr_handler(registers_t* regs) {
             );
             thread_exit_status(11);
             return scheduler_schedule(regs);
-        } else {
-            panic("Unexpected CPU exception", regs);
         }
+
+        panic("Unexpected CPU exception", regs);
     }
 
     // --- end of interrupt

@@ -24,7 +24,7 @@ registers_t* trap_try_handle_page_fault(trap_page_fault_info_t info, registers_t
     // we are left with one case left, that being the program accessing invalid memory,
     // so let's kill it...
     locked_printf(
-        "Segmentation fault! Trying to %s %p (at %p).",
+        "Segmentation fault! Trying to %s %p",
         info.fetch ? "fetch from" : info.write ? "write to" : "read from", info.addr
     );
     thread_exit_status(11);
