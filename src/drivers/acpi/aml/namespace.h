@@ -94,7 +94,6 @@ bool aml_ns_node_path(const aml_node_t* node, char* out, size_t out_size);
 
 void aml_ns_walk(aml_node_t* from, aml_ns_visit_t visit, void* arg);
 size_t aml_ns_count(aml_node_t* root);
-void aml_ns_dump(aml_node_t* root);
 
 aml_node_t* aml_node_find_child(const aml_node_t* parent, const char* seg);
 aml_ns_status_t aml_node_append(

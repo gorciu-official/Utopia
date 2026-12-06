@@ -29,8 +29,6 @@ static bool acpi_aml_load(void) {
 
     bool parsed = aml_parse_term_list(&parser, root, parser.size, 0);
 
-    aml_ns_dump(root);
-
     if (!parsed) {
         aml_ns_destroy(root);
 
@@ -102,10 +100,7 @@ void acpi_aml_start_interpreter(char* base, size_t length) {
         free(stack->base);
         free(stack);
 
-        return printk(
-            KMT_ERROR, "ACPI",
-            "AML interpreter thread creation failed"
-        );
+        return printk(KMT_ERROR, "ACPI", "AML interpreter thread creation failed");
     }
 
     scheduler_enqueue(thread);
