@@ -3,6 +3,7 @@
 #include <types.h>
 #include <exec/scheduler.h>
 #include <mm/vmm.h>
+#include <mm/vma.h>
 
 #define MAX_PROCESSES 256
 #define MAX_FILES_PER_PROCESS 32
@@ -35,6 +36,7 @@ typedef struct process {
     char cwd[PROCESS_CWD_MAX];
     int syscall_conv;
     vm_page_list_t owned_pages;
+    vm_area_list_t vmas;
 
     bool         zombie;
     int          exit_status;
@@ -43,7 +45,23 @@ typedef struct process {
     wait_queue_t signal_wq;
 } process_t;
 
+typedef struct process_info {
+    uint32_t pid;
+    uint32_t ppid;
+    char name[32];
+    bool zombie;
+    uint32_t open_fds;
+} process_info_t;
+
 void process_init(void);
+
+bool process_get_info(uint32_t pid, process_info_t* out);
+int process_list_pids(uint32_t* out, int max);
+int process_list_fds(uint32_t pid, int* out, int max);
+
+void fd_entry_ref(file_desc_t* fd);
+void fd_entry_release(file_desc_t* fd);
+void process_close_cloexec_fds(process_t* proc);
 
 process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack);
 void process_terminate(process_t* proc);

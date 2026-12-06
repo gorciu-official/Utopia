@@ -8,6 +8,7 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
 
 - [X] `nsh` ([this thingy](https://github.com/na-razie-bez-nicku/nsh/tree/main))
 - [X] `bash`
+- [X] `python3`
 - [ ] `gcc` and `ld`
 - [ ] `gmake`
 - [ ] telnet client from `inetutils`
@@ -26,8 +27,8 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
     - [ ] Replace legacy `PIT`
     - [ ] Allow for easier access to clock functions by providing an arch-independent architecture
     - [X] Find a better clock source for calibrating LAPIC
-- [ ] More safety in da kernel syscalls 
-- [ ] Refactor the ELF loader
+- [X] More safety in da kernel syscalls 
+- [X] Refactor the ELF loader
 - [X] Improve keyboard stack
 - [X] Implement `fork`
 - [X] Implement `execve`

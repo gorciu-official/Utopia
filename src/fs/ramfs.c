@@ -4,9 +4,6 @@
 #include <mm/pmm.h>
 #include <lib/screen.h>
 
-#define container_of(ptr, type, member) \
-    ((type *)((char*)(ptr) - offsetof(type, member)))
-
 struct ramfs_node;
 
 typedef struct ramfs_node {
@@ -18,6 +15,9 @@ typedef struct ramfs_node {
     struct ramfs_node* next;
 
     uint8_t* data;
+
+    int  refs;
+    bool unlinked;
 } ramfs_node_t;
 
 static vnode_ops_t ramfs_ops;
@@ -147,7 +147,7 @@ static int ramfs_mkdir(vnode_t* parent, const char* name, vnode_t** result) {
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
     if (ramfs_find_child(p, name))
-        return -1;
+        return -VFS_EEXIST;
 
     ramfs_node_t* dir = ramfs_create_node(name, VNODE_TYPE_DIR);
     if (!dir) return -1;
@@ -165,7 +165,7 @@ static int ramfs_create(vnode_t* parent, const char* name, vnode_t** result) {
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
     if (ramfs_find_child(p, name))
-        return -1;
+        return -VFS_EEXIST;
 
     ramfs_node_t* file = ramfs_create_node(name, VNODE_TYPE_FILE);
     if (!file) return -1;
@@ -229,13 +229,65 @@ static int ramfs_write(vnode_t* node, const void* buffer, uint64_t size, uint64_
     return 0;
 }
 
+static void ramfs_free_node(ramfs_node_t* n) {
+    free(n->data);
+    free(n);
+}
+
+static void ramfs_ref(vnode_t* node) {
+    __atomic_add_fetch(&vnode_to_ramfs(node)->refs, 1, __ATOMIC_ACQ_REL);
+}
+
+static void ramfs_release(vnode_t* node) {
+    ramfs_node_t* n = vnode_to_ramfs(node);
+
+    if (__atomic_load_n(&n->refs, __ATOMIC_ACQUIRE) <= 0) return;
+
+    if (__atomic_sub_fetch(&n->refs, 1, __ATOMIC_ACQ_REL) == 0 && n->unlinked)
+        ramfs_free_node(n);
+}
+
+static int ramfs_unlink(vnode_t* parent, const char* name, bool dir) {
+    if (!parent || !name) return -VFS_EINVAL;
+
+    ramfs_node_t* p = vnode_to_ramfs(parent);
+    if (p->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
+
+    ramfs_node_t** link = &p->children;
+    while (*link && strcmp((*link)->name, name) != 0)
+        link = &(*link)->next;
+
+    ramfs_node_t* child = *link;
+    if (!child) return -VFS_ENOENT;
+
+    if (dir) {
+        if (child->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
+        if (child->children) return -VFS_ENOTEMPTY;
+    } else if (child->vnode.type == VNODE_TYPE_DIR) {
+        return -VFS_EISDIR;
+    }
+
+    *link = child->next;
+    child->next = NULL;
+    child->parent = NULL;
+    child->unlinked = true;
+
+    if (__atomic_load_n(&child->refs, __ATOMIC_ACQUIRE) <= 0)
+        ramfs_free_node(child);
+
+    return 0;
+}
+
 static vnode_ops_t ramfs_ops = {
     .lookup  = ramfs_lookup,
     .create  = ramfs_create,
     .mkdir   = ramfs_mkdir,
     .read    = ramfs_read,
     .write   = ramfs_write,
-    .readdir = ramfs_readdir
+    .readdir = ramfs_readdir,
+    .unlink  = ramfs_unlink,
+    .ref     = ramfs_ref,
+    .release = ramfs_release
 };
 
 static vnode_t* ramfs_root_to_vnode(ramfs_node_t* root) {

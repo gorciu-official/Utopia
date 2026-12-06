@@ -7,6 +7,7 @@
 typedef enum {
     KMT_LOG,
     KMT_ERROR,
+    KMT_WARNING,
     KMT_DEBUG,
     KMT_EXTRA_DEBUG
 } kernel_message_type_t;

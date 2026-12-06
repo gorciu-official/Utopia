@@ -9,6 +9,9 @@
 #include <lib/string.h>
 #include <lib/spinlock.h>
 #include <fs/filesystem.h>
+#include <fs/procfs.h>
+#include <drivers/framebuffer.h>
+#include <drivers/keyboard.h>
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 #include <arch/x86_64/msr.h>
 #endif
@@ -20,6 +23,72 @@ static uint32_t next_pid = 1;
 void process_init(void) {
     spinlock_init(&process_lock);
     process_list_head = NULL;
+}
+
+static void fill_info(const process_t* proc, process_info_t* out) {
+    out->pid = proc->pid;
+    out->ppid = proc->ppid;
+    out->zombie = proc->zombie;
+    out->open_fds = 0;
+
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+        if (proc->fds[i].used) out->open_fds++;
+
+    int i = 0;
+    for (; i < (int)sizeof(out->name) - 1 && proc->name[i]; i++) out->name[i] = proc->name[i];
+    out->name[i] = '\0';
+}
+
+bool process_get_info(uint32_t pid, process_info_t* out) {
+    bool found = false;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p; p = p->next) {
+        if (p->pid != pid) continue;
+
+        fill_info(p, out);
+        found = true;
+        break;
+    }
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return found;
+}
+
+int process_list_pids(uint32_t* out, int max) {
+    int count = 0;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p && count < max; p = p->next)
+        out[count++] = p->pid;
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return count;
+}
+
+int process_list_fds(uint32_t pid, int* out, int max) {
+    int count = 0;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p; p = p->next) {
+        if (p->pid != pid) continue;
+
+        for (int i = 0; i < MAX_FILES_PER_PROCESS && count < max; i++)
+            if (p->fds[i].used) out[count++] = i;
+        break;
+    }
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return count;
 }
 
 process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack) {
@@ -74,13 +143,47 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
     return proc;
 }
 
+void fd_entry_ref(file_desc_t* fd) {
+    if (!fd || !fd->used || !fd->vnode) return;
+    if (fd->vnode->ops && fd->vnode->ops->ref)
+        fd->vnode->ops->ref(fd->vnode);
+}
+
+void fd_entry_release(file_desc_t* fd) {
+    if (!fd || !fd->used) return;
+
+    vnode_t* node = fd->vnode;
+
+    fd->vnode = NULL;
+    fd->offset = 0;
+    fd->flags = 0;
+    fd->used = false;
+    fd->path[0] = '\0';
+
+    if (node && node->ops && node->ops->release)
+        node->ops->release(node);
+}
+
+void process_close_cloexec_fds(process_t* proc) {
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++) {
+        if (proc->fds[i].used && (proc->fds[i].flags & O_CLOEXEC))
+            fd_entry_release(&proc->fds[i]);
+    }
+}
+
 void process_terminate(process_t* proc) {
     if (!proc) return;
 
+    framebuffer_release_graphics(proc->pid);
+    keyboard_release_mode(proc->pid);
+
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++) {
-        proc->fds[i].used = false;
-        proc->fds[i].vnode = NULL;
-        proc->fds[i].path[0] = '\0';
+        if (proc->fds[i].used) {
+            fd_entry_release(&proc->fds[i]);
+        } else {
+            proc->fds[i].vnode = NULL;
+            proc->fds[i].path[0] = '\0';
+        }
     }
 
     if (proc->main_thread) {
@@ -101,6 +204,7 @@ void process_terminate(process_t* proc) {
         proc->page_table = NULL;
     }
     vm_page_list_free(&proc->owned_pages);
+    vma_free_all(&proc->vmas);
 
     proc->main_thread = NULL;
 
@@ -223,6 +327,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
         return NULL;
     }
 
+    if (vma_clone(&child->vmas, &parent->vmas) != 0) goto fail_pt;
+
     thread_stack_t* stack = (thread_stack_t*)malloc(sizeof(thread_stack_t));
     void* block = stack ? page_alloc(USER_STACK_SIZE / 0x1000) : NULL;
     if (!block) {
@@ -267,6 +373,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     child->mmap_current  = parent->mmap_current;
     child->syscall_conv  = parent->syscall_conv;
     memcpy(child->fds, parent->fds, sizeof(child->fds));
+    for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
+        fd_entry_ref(&child->fds[i]);
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
 
     uint64_t fs_base = parent_thread->fs_base;
@@ -310,6 +418,7 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
 fail_pt:
     free_page_table(child->page_table);
     vm_page_list_free(&child->owned_pages);
+    vma_free_all(&child->vmas);
     free(child);
     return NULL;
 }
@@ -323,7 +432,10 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
 
     free_page_table(old_pt);
     vm_page_list_free(&proc->owned_pages);
+    vma_free_all(&proc->vmas);
     thread_stack_release(old_stack);
+
+    process_close_cloexec_fds(proc);
 
     proc->owned_pages = prepared->pages;
     thread->stacks.main = prepared->stack;
@@ -366,6 +478,11 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
 int process_resolve_at(process_t* proc, int dirfd, const char* path, char* out) {
     if (!proc || !path || !out) {
         return -VFS_EINVAL;
+    }
+
+    char expanded[VFS_PATH_MAX];
+    if (procfs_expand_self(path, proc->pid, expanded) == 0) {
+        path = expanded;
     }
 
     if (path[0] == '/' || path[0] == '\0' || dirfd == VFS_AT_FDCWD) {

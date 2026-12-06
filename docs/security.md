@@ -5,9 +5,9 @@
 | Version                | Supported? | Notes |
 |------------------------|------------|-------|
 | latest git             | ✅ Yes.    | Always was and always will be. | 
+| beta@2.3.0             | ✅ Yes.    | `-` |
 | beta@2.2.0             | ✅ Yes.    | `-` |
-| beta@2.1.0             | ✅ Yes.    | `-` |
-| beta@2.0.0 or older    | ❌ No.     | `-` |
+| beta@2.1.0 or older    | ❌ No.     | `-` |
 
 ## Disclosing vulnerabilities
 

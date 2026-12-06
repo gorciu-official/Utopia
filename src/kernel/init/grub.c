@@ -28,6 +28,12 @@ void kinit(multiboot_info_t* mbd) {
         cbs.framebuffer.height = mbd->framebuffer_height;
         cbs.framebuffer.pitch = mbd->framebuffer_pitch;
         cbs.framebuffer.bpp = mbd->framebuffer_bpp;
+        cbs.framebuffer.red_shift   = mbd->framebuffer_red_field_position;
+        cbs.framebuffer.red_size    = mbd->framebuffer_red_mask_size;
+        cbs.framebuffer.green_shift = mbd->framebuffer_green_field_position;
+        cbs.framebuffer.green_size  = mbd->framebuffer_green_mask_size;
+        cbs.framebuffer.blue_shift  = mbd->framebuffer_blue_field_position;
+        cbs.framebuffer.blue_size   = mbd->framebuffer_blue_mask_size;
     }
 
     if (mbd->mods_count > 0) {

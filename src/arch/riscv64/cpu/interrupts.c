@@ -3,6 +3,8 @@
 #include <types.h>
 #include <kernel/panic.h>
 #include <exec/scheduler.h>
+#include <exec/process.h>
+#include <mm/fault.h>
 
 #include "plic.h"
 
@@ -38,6 +40,25 @@ static int fault_signal(uint64_t cause) {
     }
 }
 
+#define SCAUSE_INSTRUCTION_PAGE_FAULT 12
+#define SCAUSE_LOAD_PAGE_FAULT        13
+#define SCAUSE_STORE_PAGE_FAULT       15
+#define SSTATUS_SPP                   (1ULL << 8)
+
+static bool is_page_fault(uint64_t cause) {
+    return cause == SCAUSE_INSTRUCTION_PAGE_FAULT
+        || cause == SCAUSE_LOAD_PAGE_FAULT
+        || cause == SCAUSE_STORE_PAGE_FAULT;
+}
+
+static bool lazy_fault_resolved(registers_t* regs, uint64_t cause) {
+    if (!is_page_fault(cause) || (regs->sstatus & SSTATUS_SPP)) return false;
+
+    bool write = cause == SCAUSE_STORE_PAGE_FAULT;
+    bool fetch = cause == SCAUSE_INSTRUCTION_PAGE_FAULT;
+    return vm_fault_in(process_get_current(), regs->stval, write, fetch) == 0;
+}
+
 registers_t* arch_interrupt_handler(registers_t* regs) {
     bool is_interrupt = (regs->scause >> 63) & 1;
     uint64_t cause = regs->scause & ~(1ull << 63);
@@ -49,7 +70,9 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
             return regs;
         }
 
-        if (!(regs->sstatus & (1ULL << 8))) {
+        if (lazy_fault_resolved(regs, cause)) return regs;
+
+        if (!(regs->sstatus & SSTATUS_SPP)) {
             int sig = fault_signal(cause);
             locked_printf(
                 "Fatal signal %d at %p (scause=%d, stval=%p)\n",
@@ -74,7 +97,7 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
             break;
         }
 
-        if (IS_PLIC_INTERRUPT(cause))
+        if (irq)
             plic_complete(irq);
     }
 

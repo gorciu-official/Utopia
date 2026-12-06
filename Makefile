@@ -56,8 +56,10 @@ kernel: $(OBJECTS)
 
 bootmodules:
 	@chmod +x tools/mk_bootloader_cfg.sh && ./tools/mk_bootloader_cfg.sh -e
-	@if [ -d initramfs-$(ARCH) ]; then tar --format=ustar -I 'zstd -3' -cf $(ISO_DIR)/initramfs.tar.zst -C $(ROOT_DIR)/initramfs-$(ARCH) . ; fi
-#   @if [ -d initramfs-$(ARCH) ]; then tar --format=ustar -cf $(ISO_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . ; fi
+	@if [ -d initramfs-$(ARCH) ]; then \
+		tar --format=ustar -cf $(TARGET_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . && \
+		zstd -3 -f $(TARGET_DIR)/initramfs.tar -o $(ISO_DIR)/initramfs.tar.zst ; \
+	fi
 
 # extension-specific
 
@@ -80,6 +82,8 @@ $(RUST_ARCHIVE): $(SRC_DIR)/rust/Cargo.toml $(SRC_DIR)/rust/Cargo.lock $(RUST_SO
 	@echo -e "\033[1;36m[*]\033[0m Building Rust static library for $(RUST_TARGET)"
 	@cd $(SRC_DIR)/rust && \
 	RUSTFLAGS="$(RUSTFLAGS)" \
+	CARGO_PROFILE_RELEASE_OPT_LEVEL="$(CARGO_OPT)" \
+	CARGO_PROFILE_RELEASE_LTO="$(CARGO_LTO)" \
 	cargo build --release --target $(RUST_TARGET) --target-dir $(abspath $(TARGET_DIR)/rust)
 
 # misc

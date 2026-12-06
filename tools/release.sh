@@ -14,7 +14,9 @@ echo
 
 echo "Please also review versions listed in: docs/security.md"
 
-echo 
+echo "Please review the WHOLE initramfs demo text!"
+
+sleep 5
 
 readonly OUTPUT_DIR="target/kernel.release-binaries"
 
@@ -27,9 +29,9 @@ compile() {
     echo
     echo "==> Building ${arch} with ${bootloader}"
 
-    make $make_args clean
+    make "BOOTLOADER=${bootloader}" "ARCH=${arch}" clean
 
-    make $make_args
+    make "BOOTLOADER=${bootloader}" "ARCH=${arch}"
 
     echo "==> Packaging build artifacts"
 

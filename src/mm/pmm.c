@@ -233,15 +233,8 @@ void memory_init(void) {
     head->next = NULL;
     head->free = true;
 
-    printk(
-        KMT_LOG, "Memory", "Heap initialized at %p with %lu bytes",
-        head, head->size
-    );
-
-    printk(
-        KMT_LOG, "Memory", "Final memory map (%d entries):",
-        memory_map_count
-    );
+    printk(KMT_DEBUG, "Memory", "Heap initialized at %p with %lu bytes", head, head->size);
+    printk(KMT_DEBUG, "Memory", "Final memory map (%d entries):", memory_map_count);
 
     for (uint32_t i = 0;
          i < memory_map_count;
@@ -250,35 +243,17 @@ void memory_init(void) {
         const char* type_str = "Unknown";
 
         switch (kernel_memory_map[i].type) {
-            case 1:
-                type_str = "Available";
-                break;
-
-            case 2:
-                type_str = "Reserved";
-                break;
-
-            case 3:
-                type_str = "ACPI Reclaim";
-                break;
-
-            case 4:
-                type_str = "NVS";
-                break;
-
-            case 5:
-                type_str = "Bad";
-                break;
+        case 1: type_str = "Available"; break;
+        case 2: type_str = "Reserved"; break;
+        case 3: type_str = "ACPI Reclaim"; break;
+        case 4: type_str = "NVS"; break;
+        case 5: type_str = "Bad"; break;
         }
 
         printk(
-            KMT_LOG, "Memory",
-            "e820: [%p - %p] %s (%lu bytes)",
-            kernel_memory_map[i].addr,
-            kernel_memory_map[i].addr +
-                kernel_memory_map[i].len,
-            type_str,
-            kernel_memory_map[i].len
+            KMT_DEBUG, "Memory", "e820: [%p - %p] %s (%lu bytes)",
+            kernel_memory_map[i].addr, kernel_memory_map[i].addr + kernel_memory_map[i].len,
+            type_str, kernel_memory_map[i].len
         );
     }
 
@@ -290,7 +265,7 @@ int memory_reserve_range(uint64_t reserve_start, uint64_t reserve_end) {
     if (reserve_start >= reserve_end)
         return 0;
 
-    printk(KMT_LOG, "Memory", "Reserving region [%p-%p]", reserve_start, reserve_end);
+    printk(KMT_DEBUG, "Memory", "Reserving region [%p-%p]", reserve_start, reserve_end);
 
     for (uint32_t i = 0; i < memory_map_count; i++) {
         if (kernel_memory_map[i].type != 1)
@@ -388,6 +363,25 @@ void* malloc(size_t size) {
     spinlock_release(&spin);
     arch_restore_interrupts(flags);
     return result;
+}
+
+void memory_get_stats(uint64_t* total_bytes, uint64_t* free_bytes) {
+    uint64_t total = 0;
+    uint64_t available = 0;
+
+    uint64_t flags = arch_save_interrupts();
+    spinlock_acquire(&spin);
+
+    for (heap_block_t* block = head; block; block = block->next) {
+        total += block->size + sizeof(heap_block_t);
+        if (block->free) available += block->size;
+    }
+
+    spinlock_release(&spin);
+    arch_restore_interrupts(flags);
+
+    *total_bytes = total;
+    *free_bytes = available;
 }
 
 void* calloc(size_t num, size_t size) {

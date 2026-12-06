@@ -12,7 +12,11 @@
 #include <mm/pmm.h>
 
 #include <drivers/framebuffer.h>
+#include <drivers/clock.h>
+
 #include <fs/filesystem.h>
+#include <fs/devtmpfs.h>
+#include <fs/procfs.h>
 
 #include <exec/scheduler.h>
 #include <exec/process.h>
@@ -26,6 +30,11 @@ void kmain(common_boot_structure_t* cbs) {
         cbs->framebuffer.addr,
         cbs->framebuffer.width, cbs->framebuffer.height,
         cbs->framebuffer.pitch, cbs->framebuffer.bpp
+    );
+    framebuffer_set_format(
+        cbs->framebuffer.red_shift,   cbs->framebuffer.red_size,
+        cbs->framebuffer.green_shift, cbs->framebuffer.green_size,
+        cbs->framebuffer.blue_shift,  cbs->framebuffer.blue_size
     );
 
     printk(KMT_LOG, "Core", "Utopia %s (for %s %s, from commit %s)", UTOPIA_VERSION, BOOTLOADER_NAME, ARCHITECTURE_NAME, UTOPIA_COMMIT);
@@ -42,6 +51,7 @@ void kmain(common_boot_structure_t* cbs) {
 
     // cpu init
     arch_early_init();
+    clock_init();
 
     // misc init
 #if BOOTLOADER == BOOTLOADER_CODE_GRUB
@@ -98,14 +108,15 @@ void kmain(common_boot_structure_t* cbs) {
     vfs_init();
     vfs_register_driver(&ramfs_driver);
     vfs_register_driver(&tarfs_driver);
-    vfs_register_driver(&devtmpfs_driver);
+    devtmpfs_init();
+    procfs_init(cbs->cmdline);
     if (cbs->modules.initramfs_addr != NULL) {
         tarfs_set_image(cbs->modules.initramfs_addr, cbs->modules.initramfs_size);
         vfs_mount("tarfs", 0, "/", 0);
-    } else
+    } else {
         vfs_mount("ramfs", 0, "/", 0);
-    devtmpfs_register_devices();
-    procfs_register_nodes(cbs->cmdline);
+    }
+    fbdev_register();
 
     vnode_t* font_file = NULL;
     if (vfs_lookup("/font.psf1", &font_file) == 0) {

@@ -5,15 +5,30 @@
 #include <lib/screen.h>
 #include <arch/x86_64/pmio.h>
 #include <exec/scheduler.h>
+#include <exec/process.h>
+#include <mm/fault.h>
 #include <kernel/panic.h>
+#include <arch/x86_64/clock.h>
 
-extern registers_t* lapic_timer_handler(registers_t* regs);
 extern void arch_com1_handler();
 
 static uint16_t pic_read_isr(void) {
     arch_outb(0x20, 0x0B);
     arch_outb(0xA0, 0x0B);
     return (uint16_t)(arch_inb(0xA0) << 8) | arch_inb(0x20);
+}
+
+#define PF_ERR_PRESENT (1 << 0)
+#define PF_ERR_WRITE   (1 << 1)
+#define PF_ERR_USER    (1 << 2)
+#define PF_ERR_FETCH   (1 << 4)
+
+static bool lazy_fault_resolved(registers_t* regs) {
+    if (!(regs->err_code & PF_ERR_USER) || (regs->err_code & PF_ERR_PRESENT)) return false;
+
+    bool write = regs->err_code & PF_ERR_WRITE;
+    bool fetch = regs->err_code & PF_ERR_FETCH;
+    return vm_fault_in(process_get_current(), read_pf_addr(), write, fetch) == 0;
 }
 
 registers_t* isr_handler(registers_t* regs) {
@@ -27,7 +42,9 @@ registers_t* isr_handler(registers_t* regs) {
 
     // -- cpu exceptions
     if (regs->int_no < 32) {
-        if (
+        if (regs->int_no == 14 && lazy_fault_resolved(regs)) {
+            return regs;
+        } else if (
             (regs->int_no == 14 && regs->err_code & (1 << 2))
         ) {
             locked_printf(
@@ -70,6 +87,7 @@ registers_t* isr_handler(registers_t* regs) {
 
     // -- hardware interrupts
     if (regs->int_no == 32) {
+        pit_increase_ticks();
         regs = scheduler_schedule(regs);
     } else if (regs->int_no == 33) {
 #ifdef CONFIG_IO_PS2_KEYBOARD_SUPPORT

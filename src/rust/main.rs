@@ -14,3 +14,4 @@ extern crate alloc;
 mod arch;
 mod drivers;
 mod kernel;
+mod fs;

@@ -36,26 +36,32 @@ ASFLAGS        ?=
 ASFLAGS        += -g
 LDFLAGS        := -T $(LINKER_SCRIPT)
 
-LTO            ?=
+LTO            ?= thin
+CARGO_LTO      ?= thin
 
 ifeq ($(LTO),thin)
     CFLAGS += -flto=thin
-    RUSTFLAGS += -C embed-bitcode=yes -C lto=thin
+    RUSTFLAGS += -C embed-bitcode=yes
+    CARGO_LTO := thin
 else ifeq ($(LTO),full)
     CFLAGS += -flto=full
-    RUSTFLAGS += -C embed-bitcode=yes -C lto=fat
+    RUSTFLAGS += -C embed-bitcode=yes
+    CARGO_LTO := fat
+else ifeq ($(LTO),none)
+    CARGO_LTO := false
 else ifneq ($(LTO),)
-    $(error Unsupported LTO='$(LTO)'. Use thin or full)
+    $(error Unsupported LTO='$(LTO)'. Use thin, full, or none)
 endif
 
-OPTLVL         ?=
+OPTLVL         ?= 2
+CARGO_OPT      ?= 2
 
 ifneq ($(OPTLVL),)
     ifneq ($(filter $(OPTLVL),0 1 2 3 s z),$(OPTLVL))
         $(error Unsupported OPTLVL='$(OPTLVL)'. Use 0, 1, 2, 3, s, or z)
     endif
     CFLAGS += -O$(OPTLVL)
-    RUSTFLAGS += -C opt-level=$(OPTLVL)
+    CARGO_OPT := $(OPTLVL)
 endif
 
 ifeq ($(ARCH),x86_64)

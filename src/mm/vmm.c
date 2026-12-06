@@ -231,7 +231,7 @@ void vm_page_list_free(vm_page_list_t* list) {
 
 static int clone_user_level(uint64_t* src, uint64_t* dst, int level, uint64_t va_base,
                             uint64_t skip_lo, uint64_t skip_hi, vm_page_list_t* owned) {
-    int entries = (level == PT_TOP_LEVEL) ? PT_ENTRIES / 2 : PT_ENTRIES; /* user half only at the top */
+    int entries = (level == PT_TOP_LEVEL) ? PT_ENTRIES / 2 : PT_ENTRIES;
 
     for (int i = 0; i < entries; i++) {
         pte_t entry = src[i];
@@ -241,6 +241,11 @@ static int clone_user_level(uint64_t* src, uint64_t* dst, int level, uint64_t va
 
         if (level == 0) {
             if (va >= skip_lo && va < skip_hi) continue;
+
+            if (arch_pte_is_device(entry)) {
+                dst[i] = entry;
+                continue;
+            }
 
             uint64_t* page = pt_pool_alloc();
             if (!page) return -1;
@@ -252,18 +257,16 @@ static int clone_user_level(uint64_t* src, uint64_t* dst, int level, uint64_t va
         }
 
         if (arch_pte_is_leaf(entry, level)) {
-            /* user huge pages are never created by the loader/mmap/brk paths */
             printk(KMT_LOG, "VMM", "clone: unsupported user huge page at %p", va);
             return -1;
         }
 
-        /* an entirely skipped subtree needs no table */
         uint64_t span = 1ULL << (12 + level * 9);
         if (skip_lo <= va && va + span <= skip_hi) continue;
 
         uint64_t* child = pt_pool_alloc();
         if (!child) return -1;
-        dst[i] = arch_pte_table((uint64_t)hhdm_virt_to_phys(child)); /* linked first so cleanup finds it */
+        dst[i] = arch_pte_table((uint64_t)hhdm_virt_to_phys(child));
 
         uint64_t* src_child = (uint64_t*)phys_to_virt(arch_pte_phys(entry));
         if (clone_user_level(src_child, child, level - 1, va, skip_lo, skip_hi, owned) != 0)
@@ -282,6 +285,7 @@ static int collect_user_level(uint64_t* table, int level, uint64_t va_base,
 
         if (level == 0) {
             if (va >= skip_lo && va < skip_hi) continue;
+            if (arch_pte_is_device(entry)) continue;
             if (vm_page_list_add(out, phys_to_virt(arch_pte_phys(entry))) != 0) return -1;
         } else if (!arch_pte_is_leaf(entry, level)) {
             uint64_t* child = (uint64_t*)phys_to_virt(arch_pte_phys(entry));

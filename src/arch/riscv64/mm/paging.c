@@ -9,6 +9,7 @@
 #define RV_PTE_G (1ULL << 5)
 #define RV_PTE_A (1ULL << 6)
 #define RV_PTE_D (1ULL << 7)
+#define RV_PTE_SW_DEVICE (1ULL << 8)
 #define RV_PPN_SHIFT 10
 
 static inline uint64_t rv_phys_to_ppn(uint64_t phys) { return (phys >> 12) << RV_PPN_SHIFT; }
@@ -25,6 +26,7 @@ pte_t arch_pte_leaf(uint64_t phys, vm_flags_t flags, bool huge) {
     if (flags & VMF_EXEC)   pte |= RV_PTE_X;
     if (flags & VMF_USER)   pte |= RV_PTE_U;
     if (flags & VMF_GLOBAL) pte |= RV_PTE_G;
+    if (flags & VMF_DEVICE) pte |= RV_PTE_SW_DEVICE;
     return pte;
 }
 
@@ -66,6 +68,9 @@ uint64_t arch_pte_phys(pte_t pte) {
 
 bool arch_pte_user(pte_t pte) {
     return (pte & RV_PTE_U) != 0;
+}
+bool arch_pte_is_device(pte_t pte) {
+    return (pte & RV_PTE_SW_DEVICE) != 0;
 }
 bool arch_pte_writable(pte_t pte) {
     return (pte & RV_PTE_W) != 0;

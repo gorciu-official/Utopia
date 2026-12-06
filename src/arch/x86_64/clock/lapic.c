@@ -3,9 +3,11 @@
 #include <exec/scheduler.h>
 #include <lib/screen.h>
 #include <mm/pmm.h>
-
-extern uint64_t tsc_get_ns_time();
-extern bool has_invariant_tsc();
+#include <arch/common.h>
+#include <arch/x86_64/common.h>
+#include <arch/x86_64/clock.h>
+#include <drivers/clock.h>
+#include <lib/extensions.h>
 
 #define LAPIC_BASE       0xFEE00000
 
@@ -22,6 +24,8 @@ extern bool has_invariant_tsc();
 
 #define TIMER_HZ         1000
 #define TIMER_DIVIDE     16
+
+#define CALIBRATION_NS   10000000ULL
 
 volatile uint32_t* lapic = (volatile uint32_t *)LAPIC_BASE;
 
@@ -40,30 +44,27 @@ static inline uint32_t lapic_read(uint32_t reg) {
     return *lapic_reg(reg);
 }
 
-static uint64_t lapic_calibrate(void) {
-    bool has_itsc = has_invariant_tsc();
+static void lapic_enable(void) {
+    uint32_t svr = lapic_read(LAPIC_SVR);
+    lapic_write(LAPIC_SVR, (svr & ~0xFFu) | 0xFF | (1 << 8));
+}
 
+static uint64_t lapic_calibrate(void) {
     lapic_write(LAPIC_DIVIDE, 0x3);
     lapic_write(LAPIC_LVT_TIMER, 0x10000 | TIMER_VECTOR);
     lapic_write(LAPIC_TICR, 0xFFFFFFFF);
 
-    if (has_itsc) {
-        uint64_t start = tsc_get_ns_time();
-        while (tsc_get_ns_time() - start < 10000000)
-            continue;
-    } else {
-        asm volatile("hlt");
-        asm volatile("hlt");
-    }
+    if (!clock_busy_wait_ns(CALIBRATION_NS))
+        pit_busy_wait_ms(CALIBRATION_NS / 1000000);
 
     uint32_t current = lapic_read(LAPIC_TCCR);
     uint32_t elapsed = 0xFFFFFFFF - current;
 
-    if (!has_itsc)
-        printk(KMT_LOG, "Clock", "Warning: Used PIT to calibrate LAPIC timer, this is generally a bad idea");
-
-    uint64_t ticks_per_second = (uint64_t)elapsed * 100;
+    uint64_t ticks_per_second = (uint64_t)elapsed * (1000000000ULL / CALIBRATION_NS);
     ticks_per_second *= TIMER_DIVIDE;
+
+    printk(KMT_DEBUG, "Clock", "LAPIC: Calibrated to %u", ticks_per_second);
+
     return ticks_per_second;
 }
 
@@ -73,12 +74,24 @@ registers_t* lapic_timer_handler(registers_t* regs) {
     return scheduler_schedule(regs);
 }
 
-void lapic_init(void) {
-    uint32_t svr = lapic_read(LAPIC_SVR);
-    // enable APIC + explicit spurious vector 0xFF (has a gate in the IDT)
-    lapic_write(LAPIC_SVR, (svr & ~0xFFu) | 0xFF | (1 << 8));
+static bool lapic_is_supported(void) {
+    unsigned int eax, ebx, ecx, edx;
+
+    __cpuid(1, eax, ebx, ecx, edx);
+
+    return !!(edx & (1 << 9));
+}
+
+static bool lapic_initialize(void) {
+    lapic_enable();
 
     lapic_ticks_per_second = lapic_calibrate();
+
+    return lapic_ticks_per_second != 0;
+}
+
+static void lapic_initialize_cpu(void) {
+    lapic_enable();
 
     lapic_write(LAPIC_DIVIDE, 0x3);
 
@@ -94,9 +107,49 @@ void lapic_init(void) {
     lapic_ready = true;
 }
 
+static clock_device_t* lapic_dependencies[] = {
+    &tsc_clock_device,
+    &pit_clock_device
+};
+
+clock_device_t lapic_clock_device = {
+    .name = "LAPIC Timer",
+    .type = CLOCK_EVENT,
+    .depends_on_either = lapic_dependencies,
+    .depends_on_either_len = countof(lapic_dependencies),
+    .initialize = lapic_initialize,
+    .initialize_cpu = lapic_initialize_cpu,
+    .is_supported = lapic_is_supported,
+};
+
+#define LAPIC_ICR_LOW        0x300
+#define LAPIC_ICR_HIGH       0x310
+#define ICR_DELIVERY_NMI     (4u << 8)
+#define ICR_LEVEL_ASSERT     (1u << 14)
+#define ICR_SEND_PENDING     (1u << 12)
+
+static volatile uint8_t lapic_cpu_online[CPU_ARCH_MAX_CPUS];
+
+void lapic_mark_cpu_online(void) {
+    lapic_cpu_online[current_processor_id()] = 1;
+}
+
+static void lapic_wait_icr_idle(void) {
+    while (lapic_read(LAPIC_ICR_LOW) & ICR_SEND_PENDING)
+        asm volatile("pause");
+}
+
 void lapic_broadcast_nmi(void) {
     if (!lapic_ready) return;
 
-    lapic_write(0x310, 0);
-    lapic_write(0x300, (3u << 18) | (1u << 14) | (4u << 8));
+    uint32_t self = current_processor_id();
+
+    for (uint32_t id = 0; id < CPU_ARCH_MAX_CPUS; id++) {
+        if (id == self || !lapic_cpu_online[id])
+            continue;
+
+        lapic_wait_icr_idle();
+        lapic_write(LAPIC_ICR_HIGH, id << 24);
+        lapic_write(LAPIC_ICR_LOW, ICR_LEVEL_ASSERT | ICR_DELIVERY_NMI);
+    }
 }

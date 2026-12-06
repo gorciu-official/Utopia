@@ -3,6 +3,7 @@
 
 #include <drivers/framebuffer.h>
 #include <fs/filesystem.h>
+#include <fs/console.h>
 
 #include <exec/process.h>
 #include <exec/scheduler.h>
@@ -80,6 +81,9 @@ SYSCALL_DEFINE_LINUX(lseek) {
     vnode_t *vnode = process->fds[fd].vnode;
     if (!vnode)
         return SCRC(-EBADF);
+
+    if (vnode->type == VNODE_TYPE_FIFO || vnode_is_console(vnode))
+        return SCRC(-ESPIPE);
 
     int64_t new_offset;
 
@@ -222,6 +226,16 @@ SYSCALL_DEFINE_LINUX(fstat) {
 
         if (vnode->type == VNODE_TYPE_DIR) {
             kstat.st_mode = 0040000 | 0755;
+        } else if (vnode_is_console(vnode)) {
+            kstat.st_mode = 020000 | 0666;
+            kstat.st_size = 0;
+            kstat.st_blocks = 0;
+            kstat.st_blksize = 1024;
+        } else if (vnode->type == VNODE_TYPE_FIFO) {
+            kstat.st_mode = 0010000 | 0600;
+            kstat.st_size = 0;
+            kstat.st_blocks = 0;
+            kstat.st_blksize = 4096;
         } else {
             kstat.st_mode = 0100000 | 0644;
         }
@@ -277,6 +291,7 @@ SYSCALL_DEFINE_LINUX(open) {
     process->fds[fd].flags = flags;
     process->fds[fd].used = true;
     fd_record_path(process, fd, resolved);
+    fd_entry_ref(&process->fds[fd]);
 
     return SCRC(fd);
 }
@@ -291,11 +306,7 @@ SYSCALL_DEFINE_LINUX(close) {
         return SCRC(-EBADF);
     }
 
-    process->fds[fd].vnode = NULL;
-    process->fds[fd].offset = 0;
-    process->fds[fd].flags = 0;
-    process->fds[fd].used = false;
-    process->fds[fd].path[0] = '\0';
+    fd_entry_release(&process->fds[fd]);
 
     return SCRC(0);
 }
@@ -342,6 +353,7 @@ SYSCALL_DEFINE_LINUX(openat) {
     process->fds[fd].flags = flags;
     process->fds[fd].used = true;
     fd_record_path(process, fd, resolved);
+    fd_entry_ref(&process->fds[fd]);
 
     return SCRC(fd);
 }
@@ -377,6 +389,13 @@ SYSCALL_DEFINE_LINUX(poll) {
         if (fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used) {
             fds[i].revents = POLLNVAL;
             ready++;
+            continue;
+        }
+
+        vnode_t* pnode = process->fds[fd].vnode;
+        if (pnode && pnode->ops && pnode->ops->poll) {
+            fds[i].revents = pnode->ops->poll(pnode, fds[i].events);
+            if (fds[i].revents) ready++;
             continue;
         }
 
@@ -759,6 +778,29 @@ SYSCALL_DEFINE_LINUX(reboot) {
     return SCRC(0);
 }
 
+SYSCALL_DEFINE_LINUX(ppoll) {
+    if (!process) return SCRC(-EINVAL);
+
+    const void* utmo = (const void*)regs->arg3;
+    int timeout_ms = -1;
+
+    if (utmo != NULL) {
+        struct linux_timespec tmo;
+        if (copy_from_user(process, &tmo, utmo, sizeof(tmo)) != 0)
+            return SCRC(-EFAULT);
+
+        if (tmo.tv_sec < 0 || tmo.tv_nsec < 0 || tmo.tv_nsec >= 1000000000L)
+            return SCRC(-EINVAL);
+
+        timeout_ms = (int)(tmo.tv_sec * 1000 + tmo.tv_nsec / 1000000);
+    }
+
+    syscall_regs_t poll_regs = *regs;
+    poll_regs.arg3 = (uint64_t)(int64_t)timeout_ms;
+
+    return syscall_linux_poll(regs, process, thread);
+}
+
 extern SYSCALL_DEFINE_LINUX(vfork);
 extern SYSCALL_DEFINE_LINUX(fork);
 extern SYSCALL_DEFINE_LINUX(clone);
@@ -788,16 +830,29 @@ extern SYSCALL_DEFINE_LINUX(chdir);
 extern SYSCALL_DEFINE_LINUX(fchdir);
 extern SYSCALL_DEFINE_LINUX(prlimit64);
 extern SYSCALL_DEFINE_LINUX(close_range);
+extern SYSCALL_DEFINE_LINUX(pipe2);
+extern SYSCALL_DEFINE_LINUX(pipe);
 extern SYSCALL_DEFINE_LINUX(sync);
 
 extern SYSCALL_DEFINE_LINUX(sethostname);
 extern SYSCALL_DEFINE_LINUX(uname);
 extern SYSCALL_DEFINE_LINUX(clock_gettime);
+extern SYSCALL_DEFINE_LINUX(gettimeofday);
+extern SYSCALL_DEFINE_LINUX(time);
+extern SYSCALL_DEFINE_LINUX(nanosleep);
 extern SYSCALL_DEFINE_LINUX(clock_nanosleep);
 extern SYSCALL_DEFINE_LINUX(sysinfo);
 
-#define syscall_linux_fnctl \
-    syscall_linux_stub_unimplemented
+extern SYSCALL_DEFINE_LINUX(dup);
+extern SYSCALL_DEFINE_LINUX(dup2);
+extern SYSCALL_DEFINE_LINUX(dup3);
+extern SYSCALL_DEFINE_LINUX(fcntl);
+extern SYSCALL_DEFINE_LINUX(unlinkat);
+extern SYSCALL_DEFINE_LINUX(unlink);
+extern SYSCALL_DEFINE_LINUX(rmdir);
+extern SYSCALL_DEFINE_LINUX(epoll_create1);
+extern SYSCALL_DEFINE_LINUX(epoll_ctl);
+extern SYSCALL_DEFINE_LINUX(epoll_pwait);
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 static const syscall_fn_t syscall_linux_table[] = {
@@ -812,11 +867,13 @@ static const syscall_fn_t syscall_linux_table[] = {
     [10]  = syscall_linux_mprotect,
     [11]  = syscall_linux_munmap,
     [12]  = syscall_linux_brk,
-    [13]  = syscall_linux_stub_unimplemented,
+    [13]  = syscall_linux_rt_sigaction,
+    [14]  = syscall_linux_rt_sigprocmask,
     [16]  = syscall_linux_ioctl,
     [17]  = syscall_linux_pread64,
     [20]  = syscall_linux_writev,
     [21]  = syscall_linux_access,
+    [22]  = syscall_linux_pipe,
     [34]  = syscall_linux_pause,
     [39]  = syscall_linux_getpid,
     [56]  = syscall_linux_clone,
@@ -826,10 +883,14 @@ static const syscall_fn_t syscall_linux_table[] = {
     [60]  = syscall_linux_exit,
     [61]  = syscall_linux_wait4,
     [63]  = syscall_linux_uname,
-    [72]  = syscall_linux_fnctl,
+    [32]  = syscall_linux_dup,
+    [33]  = syscall_linux_dup2,
+    [72]  = syscall_linux_fcntl,
     [79]  = syscall_linux_getcwd,
     [80]  = syscall_linux_chdir,
     [81]  = syscall_linux_fchdir,
+    [84]  = syscall_linux_rmdir,
+    [87]  = syscall_linux_unlink,
     [109] = syscall_linux_setpgid,
     [111] = syscall_linux_getpgrp,
     [112] = syscall_linux_setsid,
@@ -849,15 +910,25 @@ static const syscall_fn_t syscall_linux_table[] = {
     [217] = syscall_linux_getdents64,
     [218] = syscall_linux_set_tid_address,
     [99]  = syscall_linux_sysinfo,
+    [35]  = syscall_linux_nanosleep,
+    [96]  = syscall_linux_gettimeofday,
+    [201] = syscall_linux_time,
     [228] = syscall_linux_clock_gettime,
     [230] = syscall_linux_clock_nanosleep,
     [231] = syscall_linux_exit,
+    [232] = syscall_linux_epoll_pwait,
+    [233] = syscall_linux_epoll_ctl,
     [234] = syscall_linux_tgkill,
     [247] = syscall_linux_waitid,
     [257] = syscall_linux_openat,
     [258] = syscall_linux_mkdirat,
+    [263] = syscall_linux_unlinkat,
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
+    [281] = syscall_linux_epoll_pwait,
+    [291] = syscall_linux_epoll_create1,
+    [292] = syscall_linux_dup3,
+    [293] = syscall_linux_pipe2,
     [273] = syscall_linux_stub_unimplemented,
     [302] = syscall_linux_prlimit64,
     [318] = syscall_linux_getrandom,
@@ -882,16 +953,22 @@ SYSCALL_ABI_DEFINE(linux, syscall_linux_table, syscall_linux_to_sregs, syscall_s
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
 static const syscall_fn_t syscall_linux_table[] = {
     [17]  = syscall_linux_getcwd,
-    [23]  = syscall_linux_stub_unimplemented,
-    [25]  = syscall_linux_fnctl,
+    [23]  = syscall_linux_dup,
+    [20]  = syscall_linux_epoll_create1,
+    [21]  = syscall_linux_epoll_ctl,
+    [22]  = syscall_linux_epoll_pwait,
+    [24]  = syscall_linux_dup3,
+    [25]  = syscall_linux_fcntl,
     [29]  = syscall_linux_ioctl,
     [34]  = syscall_linux_mkdirat,
+    [35]  = syscall_linux_unlinkat,
     [39]  = syscall_linux_umount2,
     [40]  = syscall_linux_mount,
     [49]  = syscall_linux_chdir,
     [50]  = syscall_linux_fchdir,
     [56]  = syscall_linux_openat,
     [57]  = syscall_linux_close,
+    [59]  = syscall_linux_pipe2,
     [61]  = syscall_linux_getdents64,
     [62]  = syscall_linux_lseek,
     [63]  = syscall_linux_read,
@@ -907,7 +984,14 @@ static const syscall_fn_t syscall_linux_table[] = {
     [94]  = syscall_linux_exit,
     [95]  = syscall_linux_waitid,
     [96]  = syscall_linux_set_tid_address,
+    [98]  = syscall_linux_stub_unimplemented,
+    [73]  = syscall_linux_ppoll,
+    [99]  = syscall_linux_stub_unimplemented,
+    [174] = syscall_linux_stub_unimplemented,
+    [175] = syscall_linux_stub_unimplemented,
+    [101] = syscall_linux_nanosleep,
     [113] = syscall_linux_clock_gettime,
+    [169] = syscall_linux_gettimeofday,
     [115] = syscall_linux_clock_nanosleep,
     [179] = syscall_linux_sysinfo,
     [154] = syscall_linux_setpgid,

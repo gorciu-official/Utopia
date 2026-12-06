@@ -2,6 +2,9 @@
 #include <constants.h>
 
 #include <fs/filesystem.h>
+#include <fs/pipe.h>
+#include <fs/procfs.h>
+#include <fs/console.h>
 #include <drivers/keyboard.h>
 #include <drivers/framebuffer.h>
 
@@ -23,6 +26,17 @@ extern bool keyboard_should_putchar;
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
+static bool fd_is_console(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+    return (!vnode && fd == 0) || vnode_is_console(vnode);
+}
+
+static bool nonblocking_console_would_block(process_t* process, int fd) {
+    return fd_is_console(process, fd)
+        && (process->fds[fd].flags & O_NONBLOCK)
+        && !keyboard_available();
+}
+
 static size_t do_read(process_t* process, int fd, char* buf, size_t count, uintptr_t offset, bool update_offset) {
     if (!process) return -1;
 
@@ -30,11 +44,14 @@ static size_t do_read(process_t* process, int fd, char* buf, size_t count, uintp
         return -EBADF;
     }
 
-    if (fd == 0) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (nonblocking_console_would_block(process, fd))
+        return -EAGAIN;
+
+    if (!vnode && fd == 0) {
         return keyboard_read(buf, count);
     }
-
-    vnode_t* vnode = process->fds[fd].vnode;
     if (!vnode) return -EBADF;
 
     if (vnode->type == VNODE_TYPE_DIR) {
@@ -65,12 +82,12 @@ static uintptr_t do_write(process_t* process, void* data, uintptr_t len, int fd)
         return -EBADF;
     }
 
-    if (fd == 1 || fd == 2) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (!vnode && (fd == 1 || fd == 2)) {
         user_print(data, len);
         return len;
     }
-
-    vnode_t* vnode = process->fds[fd].vnode;
     if (!vnode) return -EBADF;
 
     if (vnode->type == VNODE_TYPE_DIR) {
@@ -102,7 +119,7 @@ SYSCALL_DEFINE_LINUX(read) {
     if (count == 0) return SCRC(0);
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used)
         return SCRC(-EBADF);
-    if (count > MAX_SYSCALL_IO_BYTES) return SCRC(-EINVAL);
+    if (count > MAX_SYSCALL_IO_BYTES) count = MAX_SYSCALL_IO_BYTES;
     if (!ubuf || !user_range_ok((uint64_t)ubuf, count)) return SCRC(-EFAULT);
 
     char* kbuf = malloc(count);
@@ -150,6 +167,37 @@ SYSCALL_DEFINE_LINUX(pread64) {
     return SCRC(ret);
 }
 
+static uintptr_t write_chunk_from_user(process_t* process, int fd, const char* ubuf, size_t len) {
+    char* kbuf = malloc(len);
+    if (!kbuf) return -ENOMEM;
+
+    if (copy_from_user(process, kbuf, ubuf, len) != 0) {
+        free(kbuf);
+        return -EFAULT;
+    }
+
+    uintptr_t ret = do_write(process, kbuf, len, fd);
+    free(kbuf);
+    return ret;
+}
+
+static uintptr_t write_from_user(process_t* process, int fd, const char* ubuf, size_t count) {
+    size_t done = 0;
+
+    while (done < count) {
+        size_t len = count - done;
+        if (len > MAX_SYSCALL_IO_BYTES) len = MAX_SYSCALL_IO_BYTES;
+
+        uintptr_t ret = write_chunk_from_user(process, fd, ubuf + done, len);
+        if ((int64_t)ret < 0) return done ? done : ret;
+
+        done += ret;
+        if (ret < len) break;
+    }
+
+    return done;
+}
+
 SYSCALL_DEFINE_LINUX(write) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -161,20 +209,9 @@ SYSCALL_DEFINE_LINUX(write) {
     if (count == 0) return SCRC(0);
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used)
         return SCRC(-EBADF);
-    if (count > MAX_SYSCALL_IO_BYTES) return SCRC(-EINVAL);
     if (!ubuf || !user_range_ok((uint64_t)ubuf, count)) return SCRC(-EFAULT);
 
-    char* kbuf = malloc(count);
-    if (!kbuf) return SCRC(-ENOMEM);
-
-    if (copy_from_user(process, kbuf, ubuf, count) != 0) {
-        free(kbuf);
-        return SCRC(-EFAULT);
-    }
-
-    uintptr_t ret = do_write(process, kbuf, count, fd);
-    free(kbuf);
-    return SCRC(ret);
+    return SCRC(write_from_user(process, fd, ubuf, count));
 }
 
 SYSCALL_DEFINE_LINUX(writev) {
@@ -246,12 +283,42 @@ SYSCALL_DEFINE_LINUX(writev) {
     return SCRC(total);
 }
 
+static bool is_keyboard_ioctl(unsigned long cmd) {
+    return cmd == KDGKBTYPE || cmd == KDGKBMODE || cmd == KDSKBMODE;
+}
+
+static int ioctl_keyboard(process_t* process, unsigned long cmd, void* arg) {
+    if (cmd == KDSKBMODE)
+        return keyboard_set_mode((int)(uint64_t)arg, process->pid) ? 0 : -EINVAL;
+
+    if (!arg) return -EFAULT;
+
+    if (cmd == KDGKBTYPE) {
+        char type = KB_101;
+        return copy_to_user(process, arg, &type, sizeof(type)) == 0 ? 0 : -EFAULT;
+    }
+
+    int mode = keyboard_get_mode();
+    return copy_to_user(process, arg, &mode, sizeof(mode)) == 0 ? 0 : -EFAULT;
+}
+
 SYSCALL_DEFINE_LINUX(ioctl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
+    int fd = (int)regs->arg1;
     unsigned long cmd = regs->arg2;
     void* arg = (void*)regs->arg3;
+
+    if (fd >= 0 && fd < MAX_FILES_PER_PROCESS && process->fds[fd].used) {
+        vnode_t* node = process->fds[fd].vnode;
+        if (node && node->ops && node->ops->ioctl)
+            return SCRC(node->ops->ioctl(node, process, cmd, arg));
+    }
+
+    if (is_keyboard_ioctl(cmd)) {
+        return SCRC(ioctl_keyboard(process, cmd, arg));
+    }
 
     if (cmd == TCSETS) {
         struct termios tos;
@@ -269,10 +336,22 @@ SYSCALL_DEFINE_LINUX(ioctl) {
             return SCRC(-EFAULT);
     } else if (cmd == TIOCSPGRP) {
         /* no-op for now */
+    } else if (cmd == KDSETMODE) {
+        /* the argument is the mode itself, not a pointer */
+        if ((uint64_t)arg == KD_GRAPHICS)
+            framebuffer_set_graphics(true, process->pid);
+        else if ((uint64_t)arg == KD_TEXT)
+            framebuffer_set_graphics(false, 0);
+        else
+            return SCRC(-EINVAL);
+    } else if (cmd == KDGETMODE) {
+        int mode = framebuffer_is_graphics() ? KD_GRAPHICS : KD_TEXT;
+        if (!arg || copy_to_user(process, arg, &mode, sizeof(mode)) != 0)
+            return SCRC(-EFAULT);
     } else if (cmd == TIOCGWINSZ) {
         struct winsize winsize = {0};
-        winsize.ws_col = framebuffer_get_height() / framebuffer_font_height();
-        winsize.ws_row = framebuffer_get_width() / framebuffer_font_height();
+        winsize.ws_col = framebuffer_get_width() / framebuffer_font_width();
+        winsize.ws_row = framebuffer_get_height() / framebuffer_font_height();
         if (!arg || copy_to_user(process, arg, &winsize, sizeof(winsize)) != 0)
             return SCRC(-EFAULT);
     }
@@ -342,20 +421,80 @@ SYSCALL_DEFINE_LINUX(close_range) {
     if (flags & ~(uint64_t)(CLOSE_RANGE_UNSHARE | CLOSE_RANGE_CLOEXEC)) return SCRC(-EINVAL);
     if (first > last) return SCRC(-EINVAL);
 
-    if (flags & CLOSE_RANGE_CLOEXEC) return SCRC(0);
-
+    if (first >= MAX_FILES_PER_PROCESS) return SCRC(0);
     if (last >= MAX_FILES_PER_PROCESS) last = MAX_FILES_PER_PROCESS - 1;
 
     for (uint64_t fd = first; fd <= last; fd++) {
         if (!process->fds[fd].used) continue;
-        process->fds[fd].vnode = NULL;
-        process->fds[fd].offset = 0;
-        process->fds[fd].flags = 0;
-        process->fds[fd].used = false;
-        process->fds[fd].path[0] = '\0';
+
+        if (flags & CLOSE_RANGE_CLOEXEC) {
+            process->fds[fd].flags |= O_CLOEXEC;
+            continue;
+        }
+
+        fd_entry_release(&process->fds[fd]);
     }
 
     return SCRC(0);
+}
+
+#define PIPE2_VALID_FLAGS (O_CLOEXEC | O_NONBLOCK | O_DIRECT)
+
+static int do_pipe(process_t* process, int* ufds, int flags) {
+    if (flags & ~PIPE2_VALID_FLAGS) return -EINVAL;
+    if (!ufds || !user_range_ok((uint64_t)(uintptr_t)ufds, 2 * sizeof(int))) return -EFAULT;
+
+    int slot[2] = { -1, -1 };
+    int found = 0;
+    for (int i = 0; i < MAX_FILES_PER_PROCESS && found < 2; i++) {
+        if (!process->fds[i].used) slot[found++] = i;
+    }
+    if (found < 2) return -EMFILE;
+
+    vnode_t* rnode = NULL;
+    vnode_t* wnode = NULL;
+    int err = pipe_create(&rnode, &wnode, !!(flags & O_NONBLOCK));
+    if (err) return err;
+
+    int out[2] = { slot[0], slot[1] };
+    if (copy_to_user(process, ufds, out, sizeof(out)) != 0) {
+        rnode->ops->release(rnode);
+        wnode->ops->release(wnode);
+        return -EFAULT;
+    }
+
+    int fdflags = flags & (O_CLOEXEC | O_NONBLOCK);
+
+    file_desc_t* r = &process->fds[slot[0]];
+    r->vnode = rnode;
+    r->offset = 0;
+    r->flags = O_RDONLY | fdflags;
+    r->path[0] = '\0';
+    r->used = true;
+
+    file_desc_t* w = &process->fds[slot[1]];
+    w->vnode = wnode;
+    w->offset = 0;
+    w->flags = O_WRONLY | fdflags;
+    w->path[0] = '\0';
+    w->used = true;
+
+    dprintk("Syscall", "pipe2 -> read fd %d, write fd %d, flags %p", slot[0], slot[1], (uint64_t)flags);
+    return 0;
+}
+
+SYSCALL_DEFINE_LINUX(pipe2) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_pipe(process, (int*)regs->arg1, (int)regs->arg2));
+}
+
+SYSCALL_DEFINE_LINUX(pipe) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_pipe(process, (int*)regs->arg1, 0));
 }
 
 SYSCALL_DEFINE_LINUX(sync) {

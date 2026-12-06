@@ -130,9 +130,26 @@ struct winsize {
 
 #define AT_FDCWD -100
 #define AT_SYMLINK_NOFOLLOW 0x100
+#define AT_REMOVEDIR 0x200
+
+#define F_DUPFD         0
+#define F_GETFD         1
+#define F_SETFD         2
+#define F_GETFL         3
+#define F_SETFL         4
+#define F_SETPIPE_SZ    1031
+#define F_GETPIPE_SZ    1032
+#define F_DUPFD_CLOEXEC 1030
+#define FD_CLOEXEC      1
 
 #define EPERM        1
 #define ENOENT       2
+#define EAGAIN       11
+#define EBUSY        16
+#define EISDIR       21
+#define ENOTEMPTY    39
+#define ESPIPE       29
+#define EPIPE        32
 #define EIO          5
 #define ESRCH        3
 #define EINTR        4
@@ -183,6 +200,16 @@ struct winsize {
 #define TIOCGPGRP  0x540F
 #define TIOCSPGRP  0x5410
 #define TIOCGWINSZ 0x5413
+
+#define KDGKBTYPE  0x4B33
+#define KDGKBMODE  0x4B44
+#define KDSKBMODE  0x4B45
+#define KB_101     0x02
+
+#define KDSETMODE  0x4B3A
+#define KDGETMODE  0x4B3B
+#define KD_TEXT     0
+#define KD_GRAPHICS 1
 
 #define TERMIOS_ECHO	0000010
 
@@ -267,6 +294,13 @@ struct linux_timespec {
     int64_t tv_sec;
     int64_t tv_nsec;
 };
+
+struct linux_timeval {
+    int64_t tv_sec;
+    int64_t tv_usec;
+};
+
+#define LINUX_NS_PER_USEC 1000ULL
 
 struct linux_sysinfo {
     int64_t  uptime;

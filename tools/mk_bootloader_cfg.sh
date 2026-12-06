@@ -37,7 +37,7 @@ echo 'menuentry "Utopia" {'                                                     
 echo '    multiboot /boot/kernel.bin'                                                      >> $GRUB_CFG
 if [[ -d initramfs-${ARCH} || "$MKBC_INITRAMFS_SUPPORT" = "true" ]]; then
     printf '  %sFound initramfs, adding module initramfs support.%s\n'                     "$COLOR_GRAY" "$COLOR_RESET"
-    echo '    module /initramfs.tar initramfs.tar.zst'                                         >> $GRUB_CFG
+    echo '    module /initramfs.tar.zst initramfs.tar.zst'                                 >> $GRUB_CFG
 fi
 echo '    boot'                                                                            >> $GRUB_CFG
 echo '}'                                                                                   >> $GRUB_CFG
@@ -53,7 +53,7 @@ echo '    protocol: limine'                                                     
 echo '    kernel_path: boot():/kernel.bin'                                                 >> $LIMINE_CFG
 if [[ -d initramfs-${ARCH} || "$MKBC_INITRAMFS_SUPPORT" = "true" ]]; then
     printf '  %sFound initramfs, adding module initramfs support.%s\n'                     "$COLOR_GRAY" "$COLOR_RESET"
-    echo '    module_path: boot():/initramfs.tar.zst'                                          >> $LIMINE_CFG
+    echo '    module_path: boot():/initramfs.tar.zst'                                      >> $LIMINE_CFG
 fi
 
 printf ' Finished %s[Limine bootloader configuration generation]%s\n' "$COLOR_YELLOW" "$COLOR_RESET"

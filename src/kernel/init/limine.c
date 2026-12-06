@@ -47,6 +47,12 @@ void kinit() {
         cbs.framebuffer.height =            framebuffer->height;
         cbs.framebuffer.pitch  =            framebuffer->pitch;
         cbs.framebuffer.bpp    =            framebuffer->bpp;
+        cbs.framebuffer.red_shift   = framebuffer->red_mask_shift;
+        cbs.framebuffer.red_size    = framebuffer->red_mask_size;
+        cbs.framebuffer.green_shift = framebuffer->green_mask_shift;
+        cbs.framebuffer.green_size  = framebuffer->green_mask_size;
+        cbs.framebuffer.blue_shift  = framebuffer->blue_mask_shift;
+        cbs.framebuffer.blue_size   = framebuffer->blue_mask_size;
     }
 
     if (

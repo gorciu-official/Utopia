@@ -35,6 +35,21 @@ static char shift_keymap[128] = {
 static uint8_t SHIFT_LEFT_PRESSED = 0;
 static uint8_t SHIFT_RIGHT_PRESSED = 0;
 
+#define PS2_PREFIX_EXTENDED 0xE0
+#define PS2_PREFIX_PAUSE    0xE1
+#define PS2_PAUSE_TAIL_LEN  2
+#define PS2_LAST_PLAIN_KEY  0x58
+
+static const uint8_t extended_keycodes[128] = {
+    [0x1C] = 96,  [0x1D] = 97,  [0x35] = 98,  [0x37] = 99,
+    [0x38] = 100, [0x47] = 102, [0x48] = 103, [0x49] = 104,
+    [0x4B] = 105, [0x4D] = 106, [0x4F] = 107, [0x50] = 108,
+    [0x51] = 109, [0x52] = 110, [0x53] = 111
+};
+
+static bool extended_pending = false;
+static uint8_t pause_bytes_left = 0;
+
 static uint8_t read_scancode() {
     if (!(arch_inb(0x64) & 0x01)) {
         return 0;
@@ -42,8 +57,47 @@ static uint8_t read_scancode() {
     return arch_inb(0x60);
 }
 
+static uint8_t translate_keycode(uint8_t key) {
+    if (extended_pending)
+        return extended_keycodes[key];
+    return key <= PS2_LAST_PLAIN_KEY ? key : 0;
+}
+
+static void handle_raw_scancode(uint8_t scancode) {
+    if (keyboard_get_mode() == KEYBOARD_MODE_RAW) {
+        keyboard_push_raw(scancode);
+        return;
+    }
+
+    if (pause_bytes_left) {
+        pause_bytes_left--;
+        return;
+    }
+
+    if (scancode == PS2_PREFIX_PAUSE) {
+        pause_bytes_left = PS2_PAUSE_TAIL_LEN;
+        return;
+    }
+
+    if (scancode == PS2_PREFIX_EXTENDED) {
+        extended_pending = true;
+        return;
+    }
+
+    uint8_t keycode = translate_keycode(scancode & 0x7F);
+    extended_pending = false;
+    if (keycode)
+        keyboard_push_raw(keycode | (scancode & 0x80));
+}
+
 void ps2_interrupt_handler() {
     uint8_t scancode = read_scancode();
+
+    if (keyboard_is_raw()) {
+        handle_raw_scancode(scancode);
+        return;
+    }
+
     uint8_t SHIFT_RELEASED = scancode & 0x80;
     uint8_t key = scancode & ~0x80;
 

@@ -29,7 +29,6 @@ typedef struct {
 static cpu_local_t cpu_local_data[MAX_CPUS];
 uint8_t kernel_stacks[MAX_CPUS][16384] __attribute__((aligned(16)));
 uint8_t tss_kernel_stacks[MAX_CPUS][16384] __attribute__((aligned(16)));
-// IST1 = #DF, IST2 = NMI (see idt.c); lets us survive a blown kernel stack
 static uint8_t ist_stacks[MAX_CPUS][2][8192] __attribute__((aligned(16)));
 
 extern void gdt_flush(uint64_t);

@@ -1,24 +1,38 @@
 #include <config.h>
 #include <drivers/arch-specific/acpi.h>
 #include <drivers/arch-specific/pci.h>
+#include <drivers/clock.h>
+#include <lib/screen.h>
 #include <arch/common.h>
 #include <arch/x86_64/common.h>
-#include <arch/x86_64/timer.h>
+#include <arch/x86_64/clock.h>
 
 void arch_early_init() {
     enable_simd_extensions();
     gdt_init();
     pic_remap(0x20, 0x28);
     idt_init();
-    timer_init(100);
     enable_umip();
     init_syscall();
+    lapic_mark_cpu_online();
 }
 
 #ifdef CONFIG_SMP
 void arch_boot_aps() {
     uint8_t ids[CPU_ARCH_MAX_CPUS];
-    uint32_t count = acpi_get_cpus(ids, CPU_ARCH_MAX_CPUS);
+    int32_t count = acpi_get_cpus(ids, CPU_ARCH_MAX_CPUS);
+
+    if (count == -1) {
+        printk(KMT_WARNING, "SMP", "Auch!!! Due to an ACPI issue, the kernel could not bring up APs on your system! Either your");
+        printk(KMT_WARNING, "SMP", "machine is extremely old and does not support ACPI or this is a bug in Utopia. Please check");
+        printk(KMT_WARNING, "SMP", "whether your machine supports it; if not - file a bug report at:");
+        printk(KMT_WARNING, "SMP", "  - https://github.com/gorciu-official/Utopia/issues/new");
+        clock_busy_wait_ns(2000000000);
+        return;
+    } else if (count == 0)
+        // signlethreaded system, continue without doing anything
+        return;
+
     return boot_all_aps(ids, count);
 }
 #endif
@@ -27,9 +41,10 @@ void arch_ap_init() {
     enable_simd_extensions();
     gdt_init();
     idt_init();
-    timer_init(100);
     enable_umip();
     init_syscall();
+    lapic_mark_cpu_online();
+    clock_init_cpu();
 }
 
 void arch_late_init() {
@@ -41,9 +56,4 @@ void arch_general_init() {
 #ifdef CONFIG_PCI
     pci_log();
 #endif
-}
-
-uint64_t arch_get_ns_time() {
-    uint64_t tsc_get_ns_time();
-    return tsc_get_ns_time();
 }
