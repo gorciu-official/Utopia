@@ -79,8 +79,7 @@ static bool aml_read_u64(aml_parser_t* parser, uint64_t* value) {
 }
 
 __attribute__((used))
-static bool aml_read_pkg_length(aml_parser_t* parser, size_t* end) {
-    size_t start = parser->position;
+static bool aml_read_pkg_value(aml_parser_t* parser, size_t* value) {
     uint8_t lead;
 
     if (!aml_read_byte(parser, &lead))
@@ -97,6 +96,18 @@ static bool aml_read_pkg_length(aml_parser_t* parser, size_t* end) {
 
         length |= (size_t)b << (4 + 8 * i);
     }
+
+    *value = length;
+    return true;
+}
+
+__attribute__((used))
+static bool aml_read_pkg_length(aml_parser_t* parser, size_t* end) {
+    size_t start = parser->position;
+    size_t length;
+
+    if (!aml_read_pkg_value(parser, &length))
+        return false;
 
     if (length < parser->position - start)
         return false;

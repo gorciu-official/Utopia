@@ -28,3 +28,9 @@
 #define AML_EXT_PROCESSOR_OP    0x83
 #define AML_EXT_POWERRES_OP     0x84
 #define AML_EXT_THERMALZONE_OP  0x85
+#define AML_EXT_INDEXFIELD_OP   0x86
+
+#define AML_FIELD_RESERVED      0x00
+#define AML_FIELD_ACCESS        0x01
+#define AML_FIELD_CONNECT       0x02
+#define AML_FIELD_EXT_ACCESS    0x03
