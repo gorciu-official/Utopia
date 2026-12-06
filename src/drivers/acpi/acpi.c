@@ -216,19 +216,19 @@ void acpi_init() {
 
     rsdp = find_rsdp();
     if (!rsdp) {
-        printk(KMT_LOG, "ACPI", "No RSDP found");
+        printk(KMT_ERROR, "ACPI", "No RSDP found");
         return;
     }
 
     madt = acpi_find_madt();
     if (!madt) {
-        printk(KMT_LOG, "ACPI", "No MADT found");
+        printk(KMT_ERROR, "ACPI", "No MADT found");
         return;
     }
 
     hpet = acpi_find_hpet();
     if (!hpet) {
-        printk(KMT_LOG, "ACPI", "No HPET found");
+        printk(KMT_ERROR, "ACPI", "No HPET found");
     }
 
     printk(KMT_LOG, "ACPI", "ACPI has been initialized successfully.");
