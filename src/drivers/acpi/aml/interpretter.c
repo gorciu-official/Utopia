@@ -85,16 +85,11 @@ static const char* aml_indent(size_t depth) {
     return spaces + (sizeof(spaces) - 1 - n);
 }
 
-static bool aml_parse_term_list(
-    aml_parser_t* parser,
-    size_t end,
-    size_t depth
-) {
+static bool aml_parse_term_list(aml_parser_t* parser, size_t end, size_t depth) {
     char name[AML_NAME_MAX];
 
     if (depth > AML_MAX_DEPTH) {
         printk(KMT_ERROR, "ACPI", "AML nesting too deep");
-
         return false;
     }
 
@@ -220,33 +215,20 @@ static bool aml_parse_term_list(
             case AML_EXT_MUTEX_OP:
                 if (ext == AML_EXT_MUTEX_OP) {
                     uint8_t sync;
-
-                    if (
-                        !aml_read_name_string(parser, name, sizeof(name)) ||
-                        !aml_read_byte(parser, &sync)
-                    )
+                    if (!aml_read_name_string(parser, name, sizeof(name)) || !aml_read_byte(parser, &sync))
                         goto malformed;
 
                     break;
                 }
 
-                if (
-                    !aml_read_pkg_length(parser, &pkg_end) ||
-                    pkg_end > end
-                )
+                if (!aml_read_pkg_length(parser, &pkg_end) || pkg_end > end)
                     goto malformed;
 
                 parser->position = pkg_end;
-
                 break;
 
             default:
-                printk(
-                    KMT_ERROR, "ACPI",
-                    "Unhandled AML ext opcode 0x5B 0x%x at 0x%x",
-                    (unsigned)ext, (unsigned)op_pos
-                );
-
+                printk(KMT_ERROR, "ACPI", "Unhandled AML ext opcode 0x5B 0x%x at 0x%x", ext, op_pos);
                 return false;
             }
 
@@ -254,12 +236,7 @@ static bool aml_parse_term_list(
         }
 
         default:
-            printk(
-                KMT_ERROR, "ACPI",
-                "Unhandled AML opcode 0x%x at 0x%x",
-                (unsigned)op, (unsigned)op_pos
-            );
-
+            printk(KMT_ERROR, "ACPI", "Unhandled AML opcode 0x%x at 0x%x", op, op_pos);
             return false;
         }
     }
@@ -267,9 +244,7 @@ static bool aml_parse_term_list(
     return true;
 
 malformed:
-    printk(
-        KMT_ERROR, "ACPI", "Malformed AML near %p", parser->position
-    );
+    printk(KMT_ERROR, "ACPI", "Malformed AML near %p", parser->position);
 
     return false;
 }
