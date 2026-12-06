@@ -853,6 +853,9 @@ extern SYSCALL_DEFINE_LINUX(rmdir);
 extern SYSCALL_DEFINE_LINUX(epoll_create1);
 extern SYSCALL_DEFINE_LINUX(epoll_ctl);
 extern SYSCALL_DEFINE_LINUX(epoll_pwait);
+extern SYSCALL_DEFINE_LINUX(timerfd_create);
+extern SYSCALL_DEFINE_LINUX(timerfd_settime);
+extern SYSCALL_DEFINE_LINUX(timerfd_gettime);
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 static const syscall_fn_t syscall_linux_table[] = {
@@ -926,6 +929,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
     [281] = syscall_linux_epoll_pwait,
+    [282] = syscall_linux_stub_unimplemented,
+    [283] = syscall_linux_timerfd_create,
+    [286] = syscall_linux_timerfd_settime,
+    [287] = syscall_linux_timerfd_gettime,
     [291] = syscall_linux_epoll_create1,
     [292] = syscall_linux_dup3,
     [293] = syscall_linux_pipe2,
@@ -957,6 +964,9 @@ static const syscall_fn_t syscall_linux_table[] = {
     [20]  = syscall_linux_epoll_create1,
     [21]  = syscall_linux_epoll_ctl,
     [22]  = syscall_linux_epoll_pwait,
+    [85]  = syscall_linux_timerfd_create,
+    [86]  = syscall_linux_timerfd_settime,
+    [87]  = syscall_linux_timerfd_gettime,
     [24]  = syscall_linux_dup3,
     [25]  = syscall_linux_fcntl,
     [29]  = syscall_linux_ioctl,
