@@ -32,6 +32,8 @@ typedef unsigned int uint32_t;
 typedef signed long long int64_t;
 typedef unsigned long long uint64_t;
 
+typedef uint64_t sigmask_t;
+
 #if defined(__STDC_VERSION__) && __STDC_VERSION__ >= 202311L
     // keyword from c23+
 #else
