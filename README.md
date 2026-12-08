@@ -61,7 +61,6 @@ Some checked programs and applications are listed here.
 
 **In active porting:**
 
-- [fbDOOM](https://github.com/maximevince/fbDOOM)
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
