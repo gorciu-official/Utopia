@@ -2,6 +2,7 @@
 
 #include <types.h>
 #include <exec/scheduler.h>
+#include <exec/signal.h>
 #include <mm/vmm.h>
 #include <mm/vma.h>
 
@@ -11,35 +12,7 @@
 #define FD_PATH_MAX 256
 #define PROCESS_CWD_MAX 256
 
-#define SIG_MAX 64
-
 struct vnode;
-
-typedef struct {
-    uint64_t handler;
-    uint64_t flags;
-    uint64_t restorer;
-    sigmask_t mask;
-} sig_action_t;
-
-typedef struct {
-    int signo;
-    int code;
-    uint32_t sender_pid;
-    uint64_t addr;
-} sig_info_t;
-
-typedef struct {
-    sig_action_t actions[SIG_MAX + 1];
-    sig_info_t infos[SIG_MAX + 1];
-    sigmask_t pending;
-    sigmask_t blocked;
-    sigmask_t restore_mask;
-    bool restore_mask_valid;
-    uint64_t altstack_sp;
-    uint64_t altstack_size;
-    int altstack_flags;
-} signal_state_t;
 
 typedef struct file_desc {
     struct vnode* vnode;

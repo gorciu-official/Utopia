@@ -16,7 +16,7 @@
 #include <arch/x86_64/msr.h>
 #endif
 
-static spinlock_t process_lock;
+spinlock_t process_lock;
 static process_t* process_list_head = NULL;
 static uint32_t next_pid = 1;
 

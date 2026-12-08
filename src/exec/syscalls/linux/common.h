@@ -5,6 +5,8 @@
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
+#include <exec/signal.h> // for linux signal numbers definitions
+
 #define USER_VA_LIMIT (1ULL << USER_VA_BITS)
 
 typedef struct {
@@ -212,10 +214,6 @@ struct winsize {
 #define KD_GRAPHICS 1
 
 #define TERMIOS_ECHO	0000010
-
-#define SIGABRT 6
-#define SIGSEGV 11
-#define SIGCHLD 17
 
 #define WNOHANG    0x00000001
 #define WUNTRACED  0x00000002
