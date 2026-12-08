@@ -124,5 +124,12 @@ static inline void arch_restore_interrupts(uint64_t flags) {
 
 void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top);
 
+#define ARCH_FPU_STATE_ALIGN 64
+
+size_t arch_fpu_state_size(void);
+void arch_fpu_init_state(void* state);
+void arch_fpu_save(void* state);
+void arch_fpu_restore(const void* state);
+
 int arch_init_serial();
 void arch_serial_putchar(char c);

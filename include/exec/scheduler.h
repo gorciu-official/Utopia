@@ -37,6 +37,10 @@ typedef struct thread {
     struct process* process;
     uint64_t      fs_base;
 
+    // floating point and SIMD state
+    void* fpu_alloc;
+    void* fpu_state;
+
     // stack
     struct {
         thread_stack_t* main;

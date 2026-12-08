@@ -455,6 +455,10 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     }
 
     thread->fs_base = 0;
+    if (thread->fpu_state) {
+        arch_fpu_init_state(thread->fpu_state);
+        arch_fpu_restore(thread->fpu_state);
+    }
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     write_msr(IA32_FS_BASE, 0);
 

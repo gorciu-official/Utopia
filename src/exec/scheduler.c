@@ -118,6 +118,19 @@ static thread_t* tcb_alloc(const char* name) {
     }
     memset(t->regs, 0, sizeof(registers_t));
 
+    size_t fpu_size = arch_fpu_state_size();
+    if (fpu_size) {
+        t->fpu_alloc = malloc(fpu_size + ARCH_FPU_STATE_ALIGN);
+        if (!t->fpu_alloc) {
+            free(t->regs);
+            free(t);
+            return NULL;
+        }
+        uintptr_t aligned = ((uintptr_t)t->fpu_alloc + ARCH_FPU_STATE_ALIGN - 1) & ~(uintptr_t)(ARCH_FPU_STATE_ALIGN - 1);
+        t->fpu_state = (void*)aligned;
+        arch_fpu_init_state(t->fpu_state);
+    }
+
     t->id = __atomic_fetch_add(&next_thread_id, 1, __ATOMIC_RELAXED);
     thread_set_name(t, name);
     t->state = THREAD_STATE_UNINITIALISED;
@@ -146,6 +159,7 @@ void scheduler_reap(void) {
             free(list->stacks.main);
         }
         if (list->regs)          free(list->regs);
+        if (list->fpu_alloc)     free(list->fpu_alloc);
         free(list);
         list = next;
     }
@@ -225,6 +239,7 @@ thread_t* thread_create(const char* name, void (*entry_point)(void*), uint64_t a
         t->stacks.kernel = kernel_stack_alloc();
         if (!t->stacks.kernel) {
             printk(KMT_LOG, "Scheduler", "Failed to allocate kernel stack for thread '%s'!", name);
+            free(t->fpu_alloc);
             free(t->regs);
             free(t);
             return NULL;
@@ -271,6 +286,7 @@ thread_t* thread_clone_user(const thread_t* parent, const registers_t* frame, th
 
     t->stacks.kernel = kernel_stack_alloc();
     if (!t->stacks.kernel) {
+        free(t->fpu_alloc);
         free(t->regs);
         free(t);
         return NULL;
@@ -279,6 +295,7 @@ thread_t* thread_clone_user(const thread_t* parent, const registers_t* frame, th
     t->stacks.main = user_stack;
     t->ring = 3;
     t->fs_base = fs_base;
+    if (t->fpu_state) arch_fpu_save(t->fpu_state);
 
     registers_t* regs = t->regs;
     memcpy(regs, frame, sizeof(registers_t));
@@ -327,6 +344,9 @@ registers_t* scheduler_schedule(registers_t* regs) {
         }
 #endif
     }
+
+    if (curr->process && curr->fpu_state)
+        arch_fpu_save(curr->fpu_state);
 
     unsigned long flags = sched_lock();
 
@@ -397,6 +417,9 @@ registers_t* scheduler_schedule(registers_t* regs) {
         write_cr3(cr3);
         active_cr3[cpu_id] = cr3;
     }
+
+    if (next->process && next->fpu_state)
+        arch_fpu_restore(next->fpu_state);
 
     return next->regs;
 }
