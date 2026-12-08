@@ -3,9 +3,51 @@
 #include <drivers/arch-specific/pci.h>
 #include <drivers/clock.h>
 #include <lib/screen.h>
+#include <lib/string.h>
 #include <arch/common.h>
+#include <mm/pmm.h>
 #include <arch/x86_64/common.h>
 #include <arch/x86_64/clock.h>
+
+static const char* hypervisor_name() {
+    uint32_t a, b, c, d;
+    __cpuid(0x40000000, a, b, c, d);
+
+    char vendor[13] = {};
+
+    memcpy(vendor, &b, 4);
+    memcpy(vendor + 4, &c, 4);
+    memcpy(vendor + 8, &d, 4);
+
+    if (!strcmp(vendor, "VMwareVMware"))
+        return "VMware";
+
+    if (!strcmp(vendor, "Microsoft Hv"))
+        return "Hyper-V";
+
+    if (!strcmp(vendor, "KVMKVMKVM"))
+        return "KVM";
+
+    if (!strcmp(vendor, "VBoxVBoxVBox"))
+        return "VirtualBox";
+
+    if (!strcmp(vendor, "XenVMMXenVMM"))
+        return "Xen";
+
+    return "VM";
+}
+
+static void hypervisor_detect() {
+    uint32_t a, b, c, d;
+    __cpuid(1, a, b, c, d);
+    bool hypervisor_enabled = (c & (1u << 31)) != 0;
+    if (hypervisor_enabled) {
+        // very special feature
+        printk(KMT_LOG, "CPU", "Hey brother what is this? A virtual machine? You don't trust my coding");
+        printk(KMT_LOG, "CPU", "skills to run the damn kernel on your damn real hardware??? Get out with");
+        printk(KMT_LOG, "CPU", "that stupid little %s right now!", hypervisor_name());
+    }
+}
 
 void arch_early_init() {
     enable_simd_extensions();
@@ -56,4 +98,5 @@ void arch_general_init() {
 #ifdef CONFIG_PCI
     pci_log();
 #endif
+    hypervisor_detect();
 }
