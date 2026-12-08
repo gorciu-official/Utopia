@@ -2,6 +2,7 @@
 #include <exec/signal.h>
 #include <lib/spinlock.h>
 #include <lib/bug.h>
+#include <lib/extensions.h>
 
 extern spinlock_t process_lock; // declaration from exec/process.c
 
@@ -27,6 +28,11 @@ static bool is_ignored(const signal_state_t* s, int sig) {
 
     sig_default_t d = default_action(sig);
     return d == ACT_IGN || d == ACT_STOP || d == ACT_CONT;
+}
+
+static inline sigmask_t deliverable(const signal_state_t* s) {
+    sigmask_t blocked = __atomic_load_n(&s->blocked, __ATOMIC_RELAXED) & ~SIG_UNBLOCKABLE;
+    return __atomic_load_n(&s->pending, __ATOMIC_SEQ_CST) & ~blocked;
 }
 
 int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
@@ -67,4 +73,42 @@ void signal_send(process_t* proc, int sig, const sig_info_t* info) {
     spinlock_acquire(&process_lock);
     signal_send_locked(proc, sig, info);
     spinlock_release(&process_lock);
+}
+
+int signal_send_pid(int pid, int sig, const sig_info_t* info) {
+    spinlock_acquire(&process_lock);
+
+    process_t* p = process_get(pid);
+    int rc = p ? signal_send_locked(p, sig, info) : -3;
+
+    spinlock_release(&process_lock);
+    return rc;
+}
+
+bool signal_pending_current(void) {
+    return deliverable(&(process_get_current()->signals)) != 0;
+}
+
+int signal_dequeue(process_t* p, sig_info_t* out) {
+    signal_state_t* s = &p->signals;
+    sigmask_t avail = deliverable(s);
+    if (!avail) return 0;
+
+    // some linux magic
+    sigmask_t pick = avail & SIGBIT(SIGKILL);
+    if (!pick) pick = avail & SIG_SYNC_MASK;
+    if (!pick) pick = avail;
+
+    // let's flex with the most useless C functions. this converts to binary:
+    //  40 = 101000 (40 is an example)
+    //          ^^^
+    // we have 3 trailing zeros at the end. idk why linux needs such a useless thing
+    // for signals but ig...
+    int sig = __builtin_ctzll(pick) + 1;
+    *out = s->infos[sig - 1];
+
+    // it's getting painfull
+    __atomic_fetch_and(&s->pending, ~SIGBIT(sig), __ATOMIC_SEQ_CST);
+
+    return sig;
 }

@@ -39,6 +39,23 @@ static void fill_info(const process_t* proc, process_info_t* out) {
     out->name[i] = '\0';
 }
 
+process_t* process_get(uint32_t pid) {
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    for (process_t* p = process_list_head; p; p = p->next) {
+        if (p->pid != pid) continue;
+        spinlock_release(&process_lock);
+        arch_restore_interrupts(irq);
+        return p;
+    }
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+
+    return NULL;
+}
+
 bool process_get_info(uint32_t pid, process_info_t* out) {
     bool found = false;
 
