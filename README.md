@@ -28,11 +28,11 @@ Jokes aside but should work everywhere (with a few exceptions of course). Tested
 
 ### Support levels
 
-| Architecture | Boot protocol | Support level | Note                                                                               |
-| ------------ | ------------- | ------------- | ---------------------------------------------------------------------------------- |
-| x86_64       | Limine        | Full          | `-`                                                                                |
-| x86_64       | Multiboot1    | Partial       | Use at your own risk, Multiboot1 is now rarely tested and comes with some issues.  |
-| RISC-V 64    | Limine        | Full          | `-`                                                                                |
+| Architecture | Boot protocol | Support level | Note                                                                                      |
+| ------------ | ------------- | ------------- | ----------------------------------------------------------------------------------------- |
+| x86_64       | Limine        | Full          | `-`                                                                                       |
+| x86_64       | Multiboot1    | Unsupported   | Multiboot1 used to be supported on the kernel, but was removed due to a lack of testing.  |
+| RISC-V 64    | Limine        | Full          | `-`                                                                                       |
 
 I copied the idea of this table from [here](https://git.evalyngoemer.com/evalynOS/evalynOS).
 

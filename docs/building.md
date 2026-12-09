@@ -34,9 +34,8 @@ a factor of three compared to the standard build, with minimal impact on build t
 
 ### Bootloaders
 
-There are two bootloaders that are supported natively - Limine and GRUB (default is Limine, but you can 
-change that with `BOOTLOADER=grub`). After tweaking the Makefile, you should be able to run the kernel 
-on any bootloader that supports either Limine boot protocol or Multiboot1. 
+Limine is the only bootloader supported natively (although there are abstractions in the kernel which 
+allow for introduction of other bootloaders).
 
 ### Architectures
 
