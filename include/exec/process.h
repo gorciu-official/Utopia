@@ -3,6 +3,7 @@
 #include <types.h>
 #include <exec/scheduler.h>
 #include <exec/signal.h>
+#include <lib/spinlock.h>
 #include <mm/vmm.h>
 #include <mm/vma.h>
 
@@ -60,7 +61,10 @@ typedef struct process_info {
 void process_init(void);
 
 extern bool process_get_info(uint32_t pid, process_info_t* out);
+extern spinlock_t process_lock;
+
 extern process_t* process_get(uint32_t pid);
+extern process_t* process_get_locked(uint32_t pid);
 extern int process_list_pids(uint32_t* out, int max);
 extern int process_list_fds(uint32_t pid, int* out, int max);
 

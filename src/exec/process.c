@@ -39,21 +39,23 @@ static void fill_info(const process_t* proc, process_info_t* out) {
     out->name[i] = '\0';
 }
 
+process_t* process_get_locked(uint32_t pid) {
+    for (process_t* p = process_list_head; p; p = p->next)
+        if (p->pid == pid) return p;
+
+    return NULL;
+}
+
 process_t* process_get(uint32_t pid) {
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
 
-    for (process_t* p = process_list_head; p; p = p->next) {
-        if (p->pid != pid) continue;
-        spinlock_release(&process_lock);
-        arch_restore_interrupts(irq);
-        return p;
-    }
+    process_t* p = process_get_locked(pid);
 
     spinlock_release(&process_lock);
     arch_restore_interrupts(irq);
 
-    return NULL;
+    return p;
 }
 
 bool process_get_info(uint32_t pid, process_info_t* out) {
@@ -255,6 +257,7 @@ void process_terminate(process_t* proc) {
 
     if (parent) {
         proc->zombie = true;
+        signal_child_exited(parent, proc);
         scheduler_wake_all(&parent->child_wq);
         spinlock_release(&process_lock);
         arch_restore_interrupts(irq);
@@ -393,6 +396,7 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
         fd_entry_ref(&child->fds[i]);
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
+    signal_state_fork(&child->signals, &parent->signals);
 
     uint64_t fs_base = parent_thread->fs_base;
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
@@ -453,6 +457,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     thread_stack_release(old_stack);
 
     process_close_cloexec_fds(proc);
+    signal_state_exec(&proc->signals);
 
     proc->owned_pages = prepared->pages;
     thread->stacks.main = prepared->stack;

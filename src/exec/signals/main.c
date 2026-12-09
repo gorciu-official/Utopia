@@ -1,45 +1,26 @@
 #include <exec/process.h>
 #include <exec/signal.h>
 #include <lib/spinlock.h>
-#include <lib/bug.h>
 #include <lib/extensions.h>
 
-extern spinlock_t process_lock; // declaration from exec/process.c
-
-typedef enum { ACT_TERM, ACT_CORE, ACT_IGN, ACT_STOP, ACT_CONT } sig_default_t;
-
-static sig_default_t default_action(int sig) {
-    switch (sig) {
-    case SIGCHLD: case SIGURG: case SIGWINCH:                     return ACT_IGN;
-    case SIGSTOP: case SIGTSTP: case SIGTTIN: case SIGTTOU:       return ACT_STOP;
-    case SIGCONT:                                                 return ACT_CONT;
-    case SIGQUIT: case SIGILL: case SIGTRAP: case SIGABRT:
-    case SIGBUS:  case SIGFPE: case SIGSEGV:                      return ACT_CORE;
-    default:                                                      return ACT_TERM;
-    }
-}
-
-// whether to ignore signal. this is only because not all things are now implemented
-// (no way)
-static bool is_ignored(const signal_state_t* s, int sig) {
-    uint64_t h = s->actions[sig - 1].handler;
-    if (h == SIG_IGN) return true;
-    if (h != SIG_DFL) return false;
-
-    sig_default_t d = default_action(sig);
-    return d == ACT_IGN || d == ACT_STOP || d == ACT_CONT;
-}
+#include "lock.h"
 
 static inline sigmask_t deliverable(const signal_state_t* s) {
     sigmask_t blocked = __atomic_load_n(&s->blocked, __ATOMIC_RELAXED) & ~SIG_UNBLOCKABLE;
     return __atomic_load_n(&s->pending, __ATOMIC_SEQ_CST) & ~blocked;
 }
 
+static void wake_if_deliverable(process_t* proc, int sig) {
+    bool blocked = __atomic_load_n(&proc->signals.blocked, __ATOMIC_RELAXED) & SIGBIT(sig);
+    if (sig == SIGKILL || !blocked)
+        scheduler_wake_all(&proc->signal_wq);
+}
+
 int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
     if (sig < 0 || sig > SIG_MAX)
-        return -22;
+        return SIGERR_INVAL;
     if (!proc || !proc->main_thread || proc->zombie)
-        return -3;
+        return SIGERR_SRCH;
 
     // for some reason signal 0 has this weird property of returning 0???
     // idk let's leave it as is...
@@ -50,7 +31,7 @@ int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
 
     if (
         (proc->pid == 1 && s->actions[sig - 1].handler <= SIG_IGN) ||
-        is_ignored(s, sig)
+        signal_is_ignored(s, sig)
     ) return 0;
 
     // TODO: damn i really need to do some black magic behind the scenes in macros
@@ -63,30 +44,67 @@ int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
 
     __atomic_fetch_or(&s->pending, bit, __ATOMIC_SEQ_CST);
 
-    if (sig == SIGKILL || !(__atomic_load_n(&s->blocked, __ATOMIC_RELAXED) & bit))
-        BUG("do you really think i implemented it");
+    wake_if_deliverable(proc, sig);
 
     return 0;
 }
 
 void signal_send(process_t* proc, int sig, const sig_info_t* info) {
-    spinlock_acquire(&process_lock);
+    unsigned long irq = signal_lock();
     signal_send_locked(proc, sig, info);
-    spinlock_release(&process_lock);
+    signal_unlock(irq);
 }
 
 int signal_send_pid(int pid, int sig, const sig_info_t* info) {
-    spinlock_acquire(&process_lock);
+    if (pid <= 0)
+        return SIGERR_INVAL;
 
-    process_t* p = process_get(pid);
-    int rc = p ? signal_send_locked(p, sig, info) : -3;
+    unsigned long irq = signal_lock();
 
-    spinlock_release(&process_lock);
+    process_t* p = process_get_locked(pid);
+    int rc = p ? signal_send_locked(p, sig, info) : SIGERR_SRCH;
+
+    signal_unlock(irq);
     return rc;
 }
 
+void signal_force(process_t* proc, int sig, const sig_info_t* info) {
+    if (sig < 1 || sig > SIG_MAX)
+        return;
+
+    unsigned long irq = signal_lock();
+
+    signal_state_t* s = &proc->signals;
+    bool blocked = __atomic_load_n(&s->blocked, __ATOMIC_RELAXED) & SIGBIT(sig);
+
+    if (blocked || s->actions[sig - 1].handler == SIG_IGN) {
+        s->actions[sig - 1] = (sig_action_t){ .handler = SIG_DFL };
+        __atomic_fetch_and(&s->blocked, ~SIGBIT(sig), __ATOMIC_SEQ_CST);
+    }
+
+    signal_send_locked(proc, sig, info);
+    signal_unlock(irq);
+}
+
+static int child_exit_code(int status) {
+    if ((status & 0x7f) == 0) return CLD_EXITED;
+    return (status & SIG_CORE_FLAG) ? CLD_DUMPED : CLD_KILLED;
+}
+
+void signal_child_exited(process_t* parent, const process_t* child) {
+    if (!child->exit_signal)
+        return;
+
+    sig_info_t info = {
+        .code = child_exit_code(child->exit_status),
+        .sender_pid = child->pid,
+    };
+    signal_send_locked(parent, child->exit_signal, &info);
+}
+
 bool signal_pending_current(void) {
-    return deliverable(&(process_get_current()->signals)) != 0;
+    process_t* p = process_get_current();
+    return p && deliverable(&p->signals) != 0;
 }
 
 int signal_dequeue(process_t* p, sig_info_t* out) {
