@@ -8,6 +8,7 @@ So, before building, make sure you have these:
 - a C compiler (Clang)
 - a Rust environment
 - GNU make (or any other program that reads Makefiles with GNU extensions)
+- Zstd (for compressing initramfs during building)
 
 If you want to test on an emulated machine make sure you have a good CPU (good cpu = smth better than core 
 2 quad q9300) and QEMU installed.
@@ -34,9 +35,8 @@ a factor of three compared to the standard build, with minimal impact on build t
 
 ### Bootloaders
 
-There are two bootloaders that are supported natively - Limine and GRUB (default is Limine, but you can 
-change that with `BOOTLOADER=grub`). After tweaking the Makefile, you should be able to run the kernel 
-on any bootloader that supports either Limine boot protocol or Multiboot1. 
+There is only one bootloader that is supported natively - Limine. After tweaking the Makefile, you should be able to run the kernel 
+on any bootloader that supports Limine boot protocol.
 
 ### Architectures
 
@@ -48,6 +48,20 @@ to disable KVM with `USE_HOST_CPU=false`. This also applies to running Utopia in
 Makefile is written for Unix-like systems, so you may have issues regardless).
 
 Support levels for certain architecture & boot protocol pairs are listed in `README.md`.
+
+Support for other architectures is planned!
+
+### Kernel Command Line
+
+You can configure the kernel at boot time by passing parameters via the command line (`cmdline`):
+
+* `init-abi` — Selects the ABI used by the init process (`native` or `linux`, default: `native`).
+* `init` — Specifies the path to the init executable (default: `/init`).
+
+**Example:**
+```text
+init-abi=linux init=/system/init
+```
 
 ## Customizing kernel configuration
 
@@ -71,5 +85,4 @@ chmod +x tools/mk_bootloader_cfg.sh
 This will build bootloader configuration for **x86_64** (every architecture detects other initramfs). To 
 change architecture, prefix the second command with `ARCH=your_architecture_here`.
 
-Alternatively, you may just delete old configuration files from `src/build/`, specifically `limine.conf` and
-`grub.cfg`, then rebuild the kernel.
+Alternatively, you may just delete old configuration files from `src/build/`, specifically `limine.conf`, then rebuild the kernel.
