@@ -448,15 +448,19 @@ void printk(const kernel_message_type_t type, const char* module, const char *fm
     time_str[len] = '\0';
 
     const char *level =
-        type == KMT_LOG         ? "\x1b[36mINFO " :
-        type == KMT_ERROR       ? "\x1b[31mERROR" :
-        type == KMT_WARNING     ? "\x1b[33mWARN " :
-        type == KMT_DEBUG       ? "\x1b[90mDEBUG" :
-        type == KMT_EXTRA_DEBUG ? "\x1b[90mXDBG " :
-                                  "\x1b[97mUNKN ";
+        type == KMT_LOG         ? "\x1b[36m"     "log     " :
+        type == KMT_ERROR       ? "\x1b[31m"     "error   " :
+        type == KMT_WARNING     ? "\x1b[33m"     "warning " :
+        type == KMT_DEBUG       ? "\x1b[90m"     "debug   " :
+        type == KMT_EXTRA_DEBUG ? "\x1b[90m"     "xdbg    " :
+                                  "\x1b[97m"     "unknown ";
 
     printf(
-        "\x1b[37m[%s]\x1b[90m (%s\x1b[90m):\x1b[0m "
+        // time part
+        "\x1b[37m[%s]\x1b[90m "
+        // log type part
+        "%s\x1b[90m|\x1b[0m "
+        // module part
         "\x1b[38;2;39;159;219m%s\x1b[0m: ",
         time_str,
         level,
