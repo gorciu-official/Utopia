@@ -6,6 +6,7 @@
 #include <kernel/panic.h>
 #include <lib/screen.h>
 #include <lib/extensions.h>
+#include <drivers/fbpanic.h>
 
 registers_t* trap_try_handle_page_fault(trap_page_fault_info_t info, registers_t* regs) {
     if (info.user && info.lazy_resolution_possible) {

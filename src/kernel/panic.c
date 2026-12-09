@@ -9,6 +9,7 @@ extern bool context_switch_lock;
 extern void lapic_broadcast_nmi(void);
 #endif
 
+__attribute__((weak))
 void panic(const char* reason, registers_t* regs) {
     static bool panicked = false;
 
