@@ -46,76 +46,31 @@ void arch_print_backtrace(registers_t *regs) {
     printk(KMT_ERROR, "Core", "    - Registers:     sepc=%p  stval=%p", regs->sepc, regs->stval);
 }
 
+#ifdef CONFIG_FB_PANIC
 void arch_fb_backtrace(registers_t *regs) {
-    uint32_t bg_blue  = 0x000000AA;
-    uint32_t fg_white = 0x00FFFFFF;
-
-    uint32_t start_row = (framebuffer_get_height() / framebuffer_font_height()) / 3 + 2;
-    uint32_t row = start_row;
-    char buf[21];
+    uint32_t row = (framebuffer_get_height() / framebuffer_font_height()) / 3 + 2;
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("CPU exception: ", fg_white, bg_blue);
-    framebuffer_printstr((char*)cpu_exception_name(regs->scause), fg_white, bg_blue);
+    locked_printf("CPU exception: %s", cpu_exception_name(regs->scause));
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("Basic info:    cause=0x", fg_white, bg_blue);
-    ultoa(regs->scause, buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  cpu_id=", fg_white, bg_blue);
-    ultoa(current_processor_id(), buf, 10);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  stval=0x", fg_white, bg_blue);
-    ultoa(regs->stval, buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
+    locked_printf("Basic info:    cause=0x%lx  cpu_id=%d  stval=0x%lx",
+                  regs->scause, current_processor_id(), regs->stval);
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("Registers:     ra=0x", fg_white, bg_blue);
-    ultoa(regs->x[1], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  sp=0x", fg_white, bg_blue);
-    ultoa(regs->x[2], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  gp=0x", fg_white, bg_blue);
-    ultoa(regs->x[3], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  tp=0x", fg_white, bg_blue);
-    ultoa(regs->x[4], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
+    locked_printf("Registers:     ra=0x%lx  sp=0x%lx  gp=0x%lx  tp=0x%lx",
+                  regs->x[1], regs->x[2], regs->x[3], regs->x[4]);
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("Registers:     a0=0x", fg_white, bg_blue);
-    ultoa(regs->x[10], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a1=0x", fg_white, bg_blue);
-    ultoa(regs->x[11], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a2=0x", fg_white, bg_blue);
-    ultoa(regs->x[12], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a3=0x", fg_white, bg_blue);
-    ultoa(regs->x[13], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
+    locked_printf("Registers:     a0=0x%lx  a1=0x%lx  a2=0x%lx  a3=0x%lx",
+                  regs->x[10], regs->x[11], regs->x[12], regs->x[13]);
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("Registers:     a4=0x", fg_white, bg_blue);
-    ultoa(regs->x[14], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a5=0x", fg_white, bg_blue);
-    ultoa(regs->x[15], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a6=0x", fg_white, bg_blue);
-    ultoa(regs->x[16], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  a7=0x", fg_white, bg_blue);
-    ultoa(regs->x[17], buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
+    locked_printf("Registers:     a4=0x%lx  a5=0x%lx  a6=0x%lx  a7=0x%lx",
+                  regs->x[14], regs->x[15], regs->x[16], regs->x[17]);
 
     framebuffer_cursor_set(2, row++);
-    framebuffer_printstr("Registers:     sepc=0x", fg_white, bg_blue);
-    ultoa(regs->sepc, buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
-    framebuffer_printstr("  stval=0x", fg_white, bg_blue);
-    ultoa(regs->stval, buf, 16);
-    framebuffer_printstr(buf, fg_white, bg_blue);
+    locked_printf("Registers:     sepc=0x%lx  stval=0x%lx",
+                  regs->sepc, regs->stval);
 }
+#endif

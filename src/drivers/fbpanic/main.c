@@ -1,3 +1,6 @@
+#include <config.h>
+
+#ifdef CONFIG_FB_PANIC
 #include <drivers/framebuffer.h>
 #include <types.h>
 #include <lib/string.h>
@@ -10,9 +13,7 @@ extern bool context_switch_lock;
 extern void lapic_broadcast_nmi(void);
 #endif
 
-// TODO: get rid of messages and use error codes (and create docs about them)
-
-void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
+void panic(const char* message, registers_t *regs) {
     uint32_t bg_blue  = 0x000000AA;
     uint32_t fg_white = 0x00FFFFFF;
 
@@ -21,12 +22,6 @@ void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
 
     if (message == NULL) message = "no message provided";
     if (strlen(message) > 63) message = "too long!";
-    if (errorcode == 0) {
-        errorcode = -1;
-        message = "no error code provided";
-    }
-    char buffer[65];
-    ultoa(errorcode, buffer, 10);
 
     static bool panicked = false;
 
@@ -38,17 +33,12 @@ void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
         framebuffer_erase_display(FRAMEBUFFER_ERASE_ALL, bg_blue);
 
         char* dbl_title = "DOUBLE KERNEL PANIC!";
-        framebuffer_cursor_set(screen_cols / 2, screen_rows / 3);
+        framebuffer_cursor_set((screen_cols - strlen(dbl_title)) / 2, screen_rows / 8);
         framebuffer_printstr(dbl_title, fg_white, bg_blue);
 
         framebuffer_cursor_set(2, screen_rows - 2);
         framebuffer_printstr("Error: ", fg_white, bg_blue);
         framebuffer_printstr((char*)message, fg_white, bg_blue);
-
-        framebuffer_cursor_set(2, screen_rows - 4);
-        framebuffer_printstr("Errorcode: ", fg_white, bg_blue);
-        framebuffer_printstr((char*)buffer, fg_white, bg_blue);
-        framebuffer_putchar('\n', fg_white, bg_blue);
 
         framebuffer_flush(0, 0, framebuffer_get_width(), framebuffer_get_height());
 
@@ -67,7 +57,7 @@ void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
     framebuffer_erase_display(FRAMEBUFFER_ERASE_ALL, bg_blue);
 
     char* title = "KERNEL PANIC!";
-    framebuffer_cursor_set(screen_cols / 2, screen_rows / 3);
+    framebuffer_cursor_set((screen_cols - strlen(title)) / 2, screen_rows / 8);
     framebuffer_printstr(title, fg_white, bg_blue);
     framebuffer_putchar('\n', fg_white, bg_blue);
 
@@ -76,17 +66,11 @@ void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
     framebuffer_printstr((char*)message, fg_white, bg_blue);
     framebuffer_putchar('\n', fg_white, bg_blue);
 
-    framebuffer_cursor_set(2, screen_rows - 4);
-    framebuffer_printstr("Errorcode: ", fg_white, bg_blue);
-    framebuffer_printstr((char*)buffer, fg_white, bg_blue);
-    framebuffer_putchar('\n', fg_white, bg_blue);
-
     if (regs != NULL) {
         arch_fb_backtrace(regs);
     } else {
         framebuffer_cursor_set(2, screen_rows);
         framebuffer_printstr("Backtrace currently not available on non-interrupt panics.", fg_white, bg_blue);
-        framebuffer_printstr((char*)buffer, fg_white, bg_blue);
         framebuffer_putchar('\n', fg_white, bg_blue);
     }
 
@@ -99,3 +83,4 @@ void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
 
     __builtin_unreachable();
 }
+#endif

@@ -133,6 +133,7 @@ void kmain(common_boot_structure_t* cbs) {
 
     // run base tasks
     printk(KMT_LOG, "Core", "Starting init process");
+    *(volatile int*)0 = 67;
 
     vnode_t* init_file = 0;
     vfs_lookup(custom_init_path ?: "/init", &init_file);

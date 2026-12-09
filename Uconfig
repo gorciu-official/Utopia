@@ -1,4 +1,4 @@
-// Kernel configuration for Utopia. For `uconfig`'s parser and related code, 
+// Kernel configuration for Utopia. For `uconfig`'s parser and related code,
 // please see `tools/uconfig`.
 
 proj "Utopia"
@@ -27,9 +27,15 @@ opt CONFIG_PCI(bool) {
     within: CONFIG_DRIVERS
 }
 
+opt CONFIG_FB_PANIC(bool) {
+    display: "Use framebuffer implementation on panic"
+    default: false
+    within: CONFIG_DRIVERS
+}
+
 opt CONFIG_ACPI_AML(bool) {
     display: "ACPI AML interpretter support (on supported architectures)"
-    default: false 
+    default: false
     within: CONFIG_DRIVERS
 }
 
