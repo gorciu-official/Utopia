@@ -6,6 +6,7 @@
 #include <kernel/panic.h>
 #include <lib/screen.h>
 #include <lib/extensions.h>
+#include <drivers/fbpanic.h>
 
 registers_t* trap_try_handle_page_fault(trap_page_fault_info_t info, registers_t* regs) {
     if (info.user && info.lazy_resolution_possible) {
@@ -18,7 +19,7 @@ registers_t* trap_try_handle_page_fault(trap_page_fault_info_t info, registers_t
         // let's now handle the more unlikely option of a page fault inside the kernel.
         // this is generally unnegotiable, there is no way the kernel could recover from
         // this, so let's panic
-        panic("Unexpected kernel-mode CPU page fault", regs);
+        fb_panic("Unexpected kernel-mode CPU page fault", 1 , regs);
     }
 
     // we are left with one case left, that being the program accessing invalid memory,

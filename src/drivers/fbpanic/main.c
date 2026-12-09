@@ -12,7 +12,7 @@ extern void lapic_broadcast_nmi(void);
 
 // TODO: get rid of messages and use error codes (and create docs about them)
 
-void fb_panic(const char* message, uint64_t errorcode) {
+void fb_panic(const char* message, uint64_t errorcode, registers_t *regs) {
     uint32_t bg_blue  = 0x000000AA;
     uint32_t fg_white = 0x00FFFFFF;
 
@@ -80,6 +80,15 @@ void fb_panic(const char* message, uint64_t errorcode) {
     framebuffer_printstr("Errorcode: ", fg_white, bg_blue);
     framebuffer_printstr((char*)buffer, fg_white, bg_blue);
     framebuffer_putchar('\n', fg_white, bg_blue);
+
+    if (regs != NULL) {
+        arch_fb_backtrace(regs);
+    } else {
+        framebuffer_cursor_set(2, screen_rows);
+        framebuffer_printstr("Backtrace currently not available on non-interrupt panics.", fg_white, bg_blue);
+        framebuffer_printstr((char*)buffer, fg_white, bg_blue);
+        framebuffer_putchar('\n', fg_white, bg_blue);
+    }
 
     framebuffer_flush(0, 0, framebuffer_get_width(), framebuffer_get_height());
 
