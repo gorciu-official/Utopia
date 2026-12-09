@@ -49,7 +49,6 @@ compile() {
 make defconfig
 
 compile x86_64 limine
-compile x86_64 grub
 compile riscv64 limine
 
 echo

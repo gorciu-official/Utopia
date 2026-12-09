@@ -30,7 +30,6 @@ TARGET_DIR     := $(ROOT_DIR)/target/kernel.$(ARCH).$(BOOTLOADER)
 OBJ_DIR        := $(TARGET_DIR)/obj
 ISO_DIR        := $(TARGET_DIR)/iso
 BOOT_DIR       := $(ISO_DIR)/boot
-GRUB_DIR       := $(BOOT_DIR)/grub
 
 # final outputs
 KERNEL_BIN     := $(TARGET_DIR)/Utopia.bin
