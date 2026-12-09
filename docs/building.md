@@ -35,8 +35,8 @@ a factor of three compared to the standard build, with minimal impact on build t
 
 ### Bootloaders
 
-There is only one bootloader that is supported natively - Limine. After tweaking the Makefile, you should be able to run the kernel 
-on any bootloader that supports Limine boot protocol.
+Limine is the only bootloader supported natively (although there are abstractions in the kernel which 
+allow for introduction of other bootloaders).
 
 ### Architectures
 

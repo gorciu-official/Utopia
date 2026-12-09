@@ -30,10 +30,5 @@ extern void* memcpy(void* dest, const void* src, size_t n);
 extern int memcmp(const void* a, const void* b, size_t n);
 extern void* memmove(void *dst, const void *src, size_t n);
 
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-#include <boot/multiboot1.h>
-void memory_init_base(multiboot_info_t* mbd);
-#else
 void memory_init_base();
-#endif
 void memory_init();

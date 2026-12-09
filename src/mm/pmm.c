@@ -33,43 +33,6 @@ static uint32_t memory_map_count = 0;
 static bool pmm_initialized = false;
 static spinlock_t spin = {0};
 
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-void memory_init_base(multiboot_info_t* mbd) {
-    if (!(mbd->flags & MULTIBOOT_FLAG_MMAP)) {
-        head = (heap_block_t*)(((uintptr_t)&_end + 4095) & ~4095);
-
-        head->size =
-            (128 * 1024 * 1024) - sizeof(heap_block_t);
-
-        head->next = NULL;
-        head->free = true;
-
-        kernel_memory_map[0].addr = (uintptr_t)head;
-        kernel_memory_map[0].len = head->size;
-        kernel_memory_map[0].type = 1;
-
-        memory_map_count = 1;
-        return;
-    }
-
-    uintptr_t mmap_start = (uintptr_t)phys_to_virt(((uintptr_t)mbd->mmap_addr));
-    uintptr_t mmap_end = mmap_start + mbd->mmap_length;
-
-    memory_map_count = 0;
-
-    for (multiboot_memory_map_t* entry = (multiboot_memory_map_t*)mmap_start; (uintptr_t)entry < mmap_end; entry = (multiboot_memory_map_t*) ((uintptr_t)entry +  entry->size +  sizeof(entry->size))) {
-        if (memory_map_count >= 64)
-            break;
-
-        kernel_memory_map[memory_map_count].addr = entry->addr;
-        kernel_memory_map[memory_map_count].len = entry->len;
-        kernel_memory_map[memory_map_count].type = entry->type;
-
-        memory_map_count++;
-    }
-
-#elif BOOTLOADER == BOOTLOADER_CODE_LIMINE
-
 void memory_init_base(void) {
     vmm_init();
 
@@ -131,13 +94,6 @@ void memory_init_base(void) {
         memory_map_count++;
     }
 
-#endif
-
-    /*
-     * Keep your physical mapping logic.
-     *
-     * This operates on the E820/Limine map before reservations.
-     */
     for (uint32_t i = 0;
          i < memory_map_count;
          i++) {

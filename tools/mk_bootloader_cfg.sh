@@ -11,7 +11,6 @@ case "$ARCH" in
         ;;
 esac
 
-GRUB_CFG=src/build/bootloader-${ARCH}-grub.cfg
 LIMINE_CFG=src/build/bootloader-${ARCH}-limine.conf
 
 COLOR_RED=$'\x1b[91;1m'
@@ -20,29 +19,14 @@ COLOR_YELLOW=$'\x1b[33m'
 COLOR_GRAY=$'\x1b[90m'
 COLOR_RESET=$'\x1b[0m'
 
-if [[ "$1" = "-e" && -f $GRUB_CFG && -f $LIMINE_CFG ]]; then
+if [[ "$1" = "-e" && -f $LIMINE_CFG ]]; then
     printf "%sThere is nothing to do%s\n" "$COLOR_GRAY" "$COLOR_RESET"
     exit 0
 fi
 
 echo Using architecture ${ARCH}
 
-echo Creating bootloader configuration for GRUB and Limine
-
-printf ' Starting %s[GRUB bootloader configuration generation]%s\n' "$COLOR_YELLOW" "$COLOR_RESET"
-
-echo 'set default=0'                                                                        > $GRUB_CFG
-echo 'set timeout=5'                                                                       >> $GRUB_CFG
-echo 'menuentry "Utopia" {'                                                                >> $GRUB_CFG
-echo '    multiboot /boot/kernel.bin'                                                      >> $GRUB_CFG
-if [[ -d initramfs-${ARCH} || "$MKBC_INITRAMFS_SUPPORT" = "true" ]]; then
-    printf '  %sFound initramfs, adding module initramfs support.%s\n'                     "$COLOR_GRAY" "$COLOR_RESET"
-    echo '    module /initramfs.tar.zst initramfs.tar.zst'                                 >> $GRUB_CFG
-fi
-echo '    boot'                                                                            >> $GRUB_CFG
-echo '}'                                                                                   >> $GRUB_CFG
-
-printf ' Finished %s[GRUB bootloader configuration generation]%s\n' "$COLOR_YELLOW" "$COLOR_RESET"
+echo Creating bootloader configuration for Limine
 
 printf ' Starting %s[Limine bootloader configuration generation]%s\n' "$COLOR_YELLOW" "$COLOR_RESET"
 
