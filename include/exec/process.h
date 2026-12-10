@@ -65,6 +65,7 @@ extern spinlock_t process_lock;
 
 extern process_t* process_get(uint32_t pid);
 extern process_t* process_get_locked(uint32_t pid);
+extern process_t* process_get_by_tid_locked(uint32_t tid);
 extern int process_list_pids(uint32_t* out, int max);
 extern int process_list_fds(uint32_t pid, int* out, int max);
 

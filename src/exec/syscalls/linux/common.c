@@ -45,26 +45,6 @@ static void fd_record_path(process_t* process, int fd, const char* resolved) {
     memcpy(process->fds[fd].path, resolved, strlen(resolved) + 1);
 }
 
-SYSCALL_DEFINE_LINUX(tgkill) {
-    uint64_t tgid = regs->arg1;
-    uint64_t tid = regs->arg2;
-    uint64_t signal = regs->arg3;
-
-    if (tgid != process->pid || tid != thread->id)
-        return SCRC(-ESRCH);
-
-    if (signal == 0)
-        return SCRC(0);
-
-    if (signal != SIGABRT)
-        return SCRC(-ENOSYS);
-
-    printf("abort.\n");
-    thread_exit_status(SIGABRT);
-
-    return SCRC(0);
-}
-
 SYSCALL_DEFINE_LINUX(lseek) {
     (void)thread;
 
@@ -733,39 +713,6 @@ SYSCALL_DEFINE_LINUX(setsid) {
     return SCRC(process->pid);
 }
 
-SYSCALL_DEFINE_LINUX(rt_sigprocmask) {
-    (void)thread;
-    if (!process) return SCRC(-EINVAL);
-
-    void* oldset = (void*)regs->arg3;
-    size_t size = (size_t)regs->arg4;
-
-    if (size > 128)
-        return SCRC(-EINVAL);
-    if (oldset && size) {
-        uint8_t zero[128] = {0};
-        if (copy_to_user(process, oldset, zero, size) != 0)
-            return SCRC(-EFAULT);
-    }
-
-    return SCRC(0);
-}
-
-SYSCALL_DEFINE_LINUX(rt_sigaction) {
-    (void)thread;
-    if (!process) return SCRC(-EINVAL);
-
-    void* oldact = (void*)regs->arg3;
-
-    if (oldact) {
-        uint8_t zero[24] = {0};
-        if (copy_to_user(process, oldact, zero, sizeof(zero)) != 0)
-            return SCRC(-EFAULT);
-    }
-
-    return SCRC(0);
-}
-
 SYSCALL_DEFINE_LINUX(reboot) {
     (void)process; (void)thread;
 
@@ -809,6 +756,14 @@ extern SYSCALL_DEFINE_LINUX(execve);
 extern SYSCALL_DEFINE_LINUX(wait4);
 extern SYSCALL_DEFINE_LINUX(waitid);
 extern SYSCALL_DEFINE_LINUX(pause);
+extern SYSCALL_DEFINE_LINUX(kill);
+extern SYSCALL_DEFINE_LINUX(tkill);
+extern SYSCALL_DEFINE_LINUX(tgkill);
+extern SYSCALL_DEFINE_LINUX(rt_sigaction);
+extern SYSCALL_DEFINE_LINUX(rt_sigprocmask);
+extern SYSCALL_DEFINE_LINUX(rt_sigpending);
+extern SYSCALL_DEFINE_LINUX(rt_sigsuspend);
+extern SYSCALL_DEFINE_LINUX(sigaltstack);
 
 extern SYSCALL_DEFINE_LINUX(gettid);
 extern SYSCALL_DEFINE_LINUX(getpid);
@@ -879,6 +834,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [22]  = syscall_linux_pipe,
     [34]  = syscall_linux_pause,
     [39]  = syscall_linux_getpid,
+    [62]  = syscall_linux_kill,
     [56]  = syscall_linux_clone,
     [57]  = syscall_linux_fork,
     [58]  = syscall_linux_vfork,
@@ -899,6 +855,9 @@ static const syscall_fn_t syscall_linux_table[] = {
     [112] = syscall_linux_setsid,
     [121] = syscall_linux_getpgid,
     [124] = syscall_linux_getsid,
+    [127] = syscall_linux_rt_sigpending,
+    [130] = syscall_linux_rt_sigsuspend,
+    [131] = syscall_linux_sigaltstack,
     [102] = syscall_linux_stub_unimplemented, // that is indeed correct. let me explain.
                                               // this returns 0 and 0 means root
     [107] = syscall_linux_stub_unimplemented,
@@ -909,6 +868,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [169] = syscall_linux_reboot,
     [170] = syscall_linux_sethostname,
     [186] = syscall_linux_gettid,
+    [200] = syscall_linux_tkill,
     [202] = syscall_linux_stub_unimplemented,
     [217] = syscall_linux_getdents64,
     [218] = syscall_linux_set_tid_address,
@@ -1008,9 +968,14 @@ static const syscall_fn_t syscall_linux_table[] = {
     [155] = syscall_linux_getpgid,
     [156] = syscall_linux_getsid,
     [157] = syscall_linux_setsid,
+    [129] = syscall_linux_kill,
+    [130] = syscall_linux_tkill,
     [131] = syscall_linux_tgkill,
+    [132] = syscall_linux_sigaltstack,
+    [133] = syscall_linux_rt_sigsuspend,
     [134] = syscall_linux_rt_sigaction,
     [135] = syscall_linux_rt_sigprocmask,
+    [136] = syscall_linux_rt_sigpending,
     [142] = syscall_linux_reboot,
     [160] = syscall_linux_uname,
     [161] = syscall_linux_sethostname,

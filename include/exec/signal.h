@@ -135,6 +135,7 @@ void signal_state_exec(signal_state_t* s);
 int signal_send_locked(struct process* proc, int sig, const sig_info_t* info);
 void signal_send(struct process* proc, int sig, const sig_info_t* info);
 int signal_send_pid(int pid, int sig, const sig_info_t* info);
+int signal_send_tid(int tgid, int tid, int sig, const sig_info_t* info);
 void signal_force(struct process* proc, int sig, const sig_info_t* info);
 void signal_child_exited(struct process* parent, const struct process* child);
 

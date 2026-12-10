@@ -68,6 +68,20 @@ int signal_send_pid(int pid, int sig, const sig_info_t* info) {
     return rc;
 }
 
+int signal_send_tid(int tgid, int tid, int sig, const sig_info_t* info) {
+    if (tid <= 0 || tgid < 0)
+        return SIGERR_INVAL;
+
+    unsigned long irq = signal_lock();
+
+    process_t* p = process_get_by_tid_locked(tid);
+    bool matches = p && (tgid == 0 || (int)p->pid == tgid);
+    int rc = matches ? signal_send_locked(p, sig, info) : SIGERR_SRCH;
+
+    signal_unlock(irq);
+    return rc;
+}
+
 void signal_force(process_t* proc, int sig, const sig_info_t* info) {
     if (sig < 1 || sig > SIG_MAX)
         return;

@@ -46,6 +46,13 @@ process_t* process_get_locked(uint32_t pid) {
     return NULL;
 }
 
+process_t* process_get_by_tid_locked(uint32_t tid) {
+    for (process_t* p = process_list_head; p; p = p->next)
+        if (p->main_thread && p->main_thread->id == tid) return p;
+
+    return NULL;
+}
+
 process_t* process_get(uint32_t pid) {
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
