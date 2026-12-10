@@ -43,6 +43,7 @@ static inline uint32_t current_processor_id(void) {
 #endif
 
 extern void arch_print_backtrace(registers_t* regs);
+extern void arch_fb_backtrace(registers_t *regs);
 
 static inline uintptr_t read_pf_addr(void) {
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64

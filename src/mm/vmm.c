@@ -9,9 +9,6 @@
 #include <boot/limine.h>
 #endif
 
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-extern uint64_t page_table_l4[];
-#elif BOOTLOADER == BOOTLOADER_CODE_LIMINE
 uint64_t* page_table_l4 = NULL;
 
 __attribute__((used, section(".limine_requests")))
@@ -25,7 +22,6 @@ static volatile struct limine_executable_address_request exec_addr_request = {
     .id = LIMINE_EXECUTABLE_ADDRESS_REQUEST_ID,
     .revision = 0
 };
-#endif
 
 void vmm_init(void) {
 #if BOOTLOADER == BOOTLOADER_CODE_LIMINE
@@ -50,11 +46,9 @@ uint64_t* pt_pool_alloc(void) {
 }
 
 uintptr_t kernel_virt_to_phys(void* addr) {
-#if BOOTLOADER == BOOTLOADER_CODE_LIMINE
     if (exec_addr_request.response) {
         return (uintptr_t)addr - exec_addr_request.response->virtual_base + exec_addr_request.response->physical_base;
     }
-#endif
     return (uintptr_t)addr - 0xffffffff80000000ULL + 0x200000ULL;
 }
 
@@ -68,22 +62,14 @@ uintptr_t hhdm_virt_to_phys(void* addr) {
 }
 
 uintptr_t kernel_page_table_phys(void) {
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-    return kernel_virt_to_phys(page_table_l4); // static array in the kernel image
-#else
     return hhdm_virt_to_phys(page_table_l4);
-#endif
 }
 
 void* phys_to_virt(uint64_t phys) {
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-    return (void*)phys + 0xffff800000000000;
-#elif BOOTLOADER == BOOTLOADER_CODE_LIMINE
     if (hhdm_request.response) {
         return (void*)(hhdm_request.response->offset + phys);
     }
     return (void*)phys;
-#endif
 }
 
 static int split_leaf(pte_t* entry_slot, int level) {

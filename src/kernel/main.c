@@ -54,11 +54,7 @@ void kmain(common_boot_structure_t* cbs) {
     clock_init();
 
     // misc init
-#if BOOTLOADER == BOOTLOADER_CODE_GRUB
-        memory_init_base(cbs->plain_mbd);
-#elif BOOTLOADER == BOOTLOADER_CODE_LIMINE
-        memory_init_base();
-#endif
+    memory_init_base();
     if (cbs->modules.initramfs_addr != NULL)
         memory_reserve_range(
             hhdm_virt_to_phys(cbs->modules.initramfs_addr),
