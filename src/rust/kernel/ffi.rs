@@ -4,22 +4,22 @@ use core::ffi::{c_char, c_void};
 #[repr(C)]
 #[derive(Clone, Copy)]
 pub enum KernelMessageType {
-    Log = 0, // KMT_LOG
-    Error = 1, // KMT_ERROR
+    Log = 0,     // KMT_LOG
+    Error = 1,   // KMT_ERROR
     Warning = 2, // KMT_WARNING
-    Debug = 3, // KMT_DEBUG
-    // probably should include KMT_EXTRA_DEBUG in the future
+    Debug = 3,   // KMT_DEBUG
+                 // probably should include KMT_EXTRA_DEBUG in the future
 }
 
 #[repr(C)]
 pub enum KeyboardKeyPressKind {
-    Char = 0
+    Char = 0,
 }
 
 #[repr(C)]
 pub struct KeyboardKeyPress {
     pub kind: KeyboardKeyPressKind,
-    pub char: c_char
+    pub char: c_char,
 }
 
 unsafe extern "C" {

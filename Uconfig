@@ -70,3 +70,15 @@ opt CONFIG_SMP(bool) {
     display: "Symmetric multiprocessing support"
     default: true
 }
+
+// ----- building - for future when uconfig will build also whole kernel
+
+opt CONFIG_BUILD(null) -> menu {
+    display: "Build configuration"
+}
+
+opt CONFIG_ALLOW_UNKNOWN_SIZE(bool) {
+    display: "Allow for unknown size zstd compressed initramfs"
+    default: true
+    within: CONFIG_BUILD
+}
