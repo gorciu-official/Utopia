@@ -21,7 +21,7 @@
 
 use alloc::boxed::Box;
 use alloc::vec::Vec;
-use core::ffi::{c_char, c_int, CStr};
+use core::ffi::{CStr, c_char, c_int};
 use core::ptr;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,7 +84,10 @@ fn parse(input: &[u8]) -> Result<Cmdline, CmdlineError> {
         }
 
         if i >= input.len() || is_sep(input[i]) {
-            entries.push(Entry { name: nul_terminated(name), value: None });
+            entries.push(Entry {
+                name: nul_terminated(name),
+                value: None,
+            });
             continue;
         }
 
@@ -130,7 +133,10 @@ fn parse(input: &[u8]) -> Result<Cmdline, CmdlineError> {
         }
 
         value.push(0);
-        entries.push(Entry { name: nul_terminated(name), value: Some(value) });
+        entries.push(Entry {
+            name: nul_terminated(name),
+            value: Some(value),
+        });
     }
 
     Ok(Cmdline { entries })
@@ -211,7 +217,9 @@ pub unsafe extern "C" fn cmdline_has(cl: *const Cmdline, name: *const c_char) ->
         return 0;
     }
     let name = unsafe { CStr::from_ptr(name) }.to_bytes();
-    unsafe { cl.as_ref() }.and_then(|c| c.lookup(name)).is_some() as c_int
+    unsafe { cl.as_ref() }
+        .and_then(|c| c.lookup(name))
+        .is_some() as c_int
 }
 
 #[unsafe(no_mangle)]

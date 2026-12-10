@@ -1,10 +1,12 @@
-use alloc::vec::Vec;
+use alloc::boxed::Box;
+use alloc::vec;
 use core::ffi::c_void;
 use core::slice;
 use structured_zstd::decoding::{FrameContentSize, StreamingDecoder, read_frame_content_size};
 use structured_zstd::io::Read;
 
-use crate::kernel::ffi::{KernelMessageType, printk};
+use crate::kernel::ffi::KernelMessageType;
+use crate::klog;
 
 #[repr(C)]
 #[derive(Copy, Clone)]
@@ -22,13 +24,11 @@ const ZSTD_MAGIC: u32 = 0xFD_2F_B5_28;
 #[unsafe(no_mangle)]
 extern "C" fn tarfs_set_image(data: *const c_void, size: u64) {
     if data.is_null() || size == 0 {
-        unsafe {
-            printk(
-                KernelMessageType::Error,
-                c"TarFS".as_ptr(),
-                c"TarFS given is corrupted".as_ptr(),
-            );
-        }
+        klog!(
+            KernelMessageType::Error,
+            c"TarFS",
+            c"given tarfs is corrupted"
+        );
         return;
     }
 
@@ -44,48 +44,65 @@ extern "C" fn tarfs_set_image(data: *const c_void, size: u64) {
         return;
     }
 
-    let content_size = match read_frame_content_size(&raw) {
-        Ok(FrameContentSize::Known(uncompressed_size)) => uncompressed_size as usize,
-        _ => {
-            unsafe {
-                printk(
-                    KernelMessageType::Log,
-                    c"TarFS".as_ptr(),
-                    c"Error when reading content size (not critical)".as_ptr(),
+    match read_frame_content_size(&raw) {
+        Ok(FrameContentSize::Known(uncompressed_size)) => {
+            let len = uncompressed_size as usize;
+            let mut buf = vec![0u8; len].into_boxed_slice();
+            let mut decoder = StreamingDecoder::new(&mut raw);
+
+            if decoder.read_exact(&mut buf).is_err() {
+                klog!(
+                    KernelMessageType::Error,
+                    c"TarFS",
+                    c"Error when decompressing initramfs"
                 );
+                return;
             }
-            (size * 3) as usize
+
+            let ptr = Box::into_raw(buf);
+            without_interrupts(|| unsafe {
+                tarfs_image = TarfsImage {
+                    data: ptr.cast::<u8>(),
+                    size: ptr.len() as u64,
+                };
+            });
         }
-    };
-
-    let mut decoder = StreamingDecoder::new(&mut raw);
-
-    let mut decompressed = Vec::with_capacity(content_size);
-    match decoder.read_to_end(&mut decompressed) {
-        Ok(_) => {}
-        Err(_e) => unsafe {
-            printk(
-                KernelMessageType::Error,
-                c"TarFS".as_ptr(),
-                c"Error when decompressing filesystem!".as_ptr(),
+        Ok(FrameContentSize::Unknown) => {
+            #[cfg(not(CONFIG_ALLOW_UNKNOWN_SIZE))]
+            panic!(
+                "Error when reading initramfs content size (content size unknown, unknown size not supported)"
             );
-            return;
-        },
-    }
 
-    decompressed.shrink_to_fit();
+            #[cfg(CONFIG_ALLOW_UNKNOWN_SIZE)]
+            {
+                klog!(
+                    KernelMessageType::Log,
+                    c"TarFS",
+                    c"Error when reading initramfs content size (not critical)"
+                );
+                let mut decoder = StreamingDecoder::new(&mut raw);
+                let mut decompressed = vec::Vec::with_capacity((size as usize).saturating_mul(3));
 
-    let ptr = decompressed.as_ptr();
-    let len = decompressed.len() as u64;
+                if decoder.read_to_end(&mut decompressed).is_err() {
+                    klog!(
+                        KernelMessageType::Error,
+                        c"TarFS",
+                        c"Error when decompressing initramfs"
+                    );
+                    return;
+                }
 
-    core::mem::forget(decompressed);
-
-    without_interrupts(|| unsafe {
-        tarfs_image = TarfsImage {
-            data: ptr,
-            size: len,
-        };
-    });
+                let ptr = Box::into_raw(decompressed.into_boxed_slice());
+                without_interrupts(|| unsafe {
+                    tarfs_image = TarfsImage {
+                        data: ptr.cast::<u8>(),
+                        size: ptr.len() as u64,
+                    };
+                });
+            }
+        }
+        Err(_) => panic!("error when reading initramfs content size"),
+    };
 }
 
 #[inline]
