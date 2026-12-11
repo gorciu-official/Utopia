@@ -5,6 +5,7 @@
 #include <lib/screen.h>
 #include <arch/x86_64/pmio.h>
 #include <exec/scheduler.h>
+#include <exec/signal.h>
 #include <exec/process.h>
 #include <mm/fault.h>
 #include <kernel/panic.h>
@@ -23,6 +24,17 @@ static uint16_t pic_read_isr(void) {
 #define PF_ERR_WRITE   (1 << 1)
 #define PF_ERR_USER    (1 << 2)
 #define PF_ERR_FETCH   (1 << 4)
+
+static int user_exception_signal(uint64_t int_no) {
+    switch (int_no) {
+    case 0: case 16: case 19: return SIGFPE;
+    case 1: case 3:           return SIGTRAP;
+    case 6:                   return SIGILL;
+    case 17:                  return SIGBUS;
+    case 13:                  return SIGSEGV;
+    default:                  return 0;
+    }
+}
 
 registers_t* isr_handler(registers_t* regs) {
     // -- panic killer
@@ -43,15 +55,11 @@ registers_t* isr_handler(registers_t* regs) {
             }, regs);
         }
 
-        if (
-            (regs->int_no == 13 && (regs->cs & 3) == 3)
-        ) {
-            locked_printf(
-                "Segmentation fault at %p (user-mode #GP)",
-                regs->rip
-            );
-            thread_exit_status(11);
-            return scheduler_schedule(regs);
+        int fault_sig = (regs->cs & 3) == 3 ? user_exception_signal(regs->int_no) : 0;
+        if (fault_sig) {
+            locked_printf("Fatal signal %d at %p (user-mode exception %d)", fault_sig, regs->rip, regs->int_no);
+            signal_fault_current(fault_sig, SI_KERNEL, regs->rip, regs);
+            return regs;
         }
 
         panic("Unexpected CPU exception", regs);

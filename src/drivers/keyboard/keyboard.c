@@ -5,6 +5,7 @@
 #include <lib/spinlock.h>
 
 #include <exec/scheduler.h>
+#include <exec/signal.h>
 
 #include <drivers/keyboard.h>
 #include <drivers/arch-specific/ps2.h>
@@ -121,6 +122,7 @@ int keyboard_read(char* buffer, uint64_t size) {
         }
         if (n == size || (raw && n > 0)) return n;
 
-        scheduler_wait(&kbd_wq, seq);
+        if (!scheduler_wait_interruptible(&kbd_wq, seq))
+            return n > 0 ? (int)n : SIGERR_RESTART;
     }
 }

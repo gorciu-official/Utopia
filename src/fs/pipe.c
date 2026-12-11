@@ -12,6 +12,7 @@
 #define PIPE_EAGAIN 11
 #define PIPE_ENOMEM 12
 #define PIPE_EPIPE  32
+#define PIPE_ERESTART 512
 
 #define PIPE_POLLIN  0x001
 #define PIPE_POLLOUT 0x004
@@ -167,7 +168,8 @@ static int pipe_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset
         if (eof) return 0;
         if (e->nonblock) return -PIPE_EAGAIN;
 
-        scheduler_wait(&p->wq, seq);
+        if (!scheduler_wait_interruptible(&p->wq, seq))
+            return -PIPE_ERESTART;
     }
 }
 
@@ -217,7 +219,8 @@ static int pipe_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t
 
         if (e->nonblock) return done ? 0 : -PIPE_EAGAIN;
 
-        scheduler_wait(&p->wq, seq);
+        if (!scheduler_wait_interruptible(&p->wq, seq))
+            return done ? 0 : -PIPE_ERESTART;
     }
 
     return 0;

@@ -10,10 +10,29 @@ static inline sigmask_t deliverable(const signal_state_t* s) {
     return __atomic_load_n(&s->pending, __ATOMIC_SEQ_CST) & ~blocked;
 }
 
+#define STOP_SIGNALS (SIGBIT(SIGSTOP) | SIGBIT(SIGTSTP) | SIGBIT(SIGTTIN) | SIGBIT(SIGTTOU))
+
+static void wake_target(process_t* proc) {
+    scheduler_wake_all(&proc->signal_wq);
+    scheduler_interrupt(proc->main_thread);
+}
+
 static void wake_if_deliverable(process_t* proc, int sig) {
     bool blocked = __atomic_load_n(&proc->signals.blocked, __ATOMIC_RELAXED) & SIGBIT(sig);
     if (sig == SIGKILL || !blocked)
-        scheduler_wake_all(&proc->signal_wq);
+        wake_target(proc);
+}
+
+static void apply_job_control(process_t* proc, int sig) {
+    signal_state_t* s = &proc->signals;
+
+    if (sig == SIGCONT) {
+        __atomic_fetch_and(&s->pending, ~STOP_SIGNALS, __ATOMIC_SEQ_CST);
+        __atomic_store_n(&s->stopped, false, __ATOMIC_SEQ_CST);
+        wake_target(proc);
+    } else if (SIGBIT(sig) & STOP_SIGNALS) {
+        __atomic_fetch_and(&s->pending, ~SIGBIT(SIGCONT), __ATOMIC_SEQ_CST);
+    }
 }
 
 int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
@@ -29,8 +48,10 @@ int signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
     signal_state_t* s = &proc->signals;
     sigmask_t bit = SIGBIT(sig);
 
+    apply_job_control(proc, sig);
+
     if (
-        (proc->pid == 1 && s->actions[sig - 1].handler <= SIG_IGN) ||
+        (proc->pid == 1 && sig != SIGKILL && s->actions[sig - 1].handler <= SIG_IGN) ||
         signal_is_ignored(s, sig)
     ) return 0;
 

@@ -3,6 +3,7 @@
 #include <mm/user.h>
 #include <exec/signal.h>
 #include <exec/scheduler.h>
+#include <arch/signal.h>
 
 #include "../common.h"
 #include "common.h"
@@ -196,6 +197,16 @@ SYSCALL_DEFINE_LINUX(rt_sigsuspend) {
     signal_suspend_begin(process, mask);
     wait_for_signal(process);
     return SCRC(-EINTR);
+}
+
+SYSCALL_DEFINE_LINUX(rt_sigreturn) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    if (!arch_signal_return(regs->frame, process))
+        signal_terminate_current(SIGSEGV, true);
+
+    return SCRC_FRAME_REPLACED();
 }
 
 SYSCALL_DEFINE_LINUX(sigaltstack) {

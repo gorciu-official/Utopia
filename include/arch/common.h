@@ -131,6 +131,7 @@ size_t arch_fpu_state_size(void);
 void arch_fpu_init_state(void* state);
 void arch_fpu_save(void* state);
 void arch_fpu_restore(const void* state);
+bool arch_fpu_state_valid(const void* state);
 
 int arch_init_serial();
 void arch_serial_putchar(char c);

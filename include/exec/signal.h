@@ -1,6 +1,7 @@
 #pragma once
 
 #include <types.h>
+#include <arch/common.h>
 
 #define SIGHUP     1
 #define SIGINT     2
@@ -65,6 +66,9 @@
 #define CLD_KILLED  2
 #define CLD_DUMPED  3
 
+#define SEGV_MAPERR  1
+#define SEGV_ACCERR  2
+
 #define SIG_BLOCK    0
 #define SIG_UNBLOCK  1
 #define SIG_SETMASK  2
@@ -77,6 +81,8 @@
 #define SIGERR_SRCH   (-3)
 #define SIGERR_NOMEM  (-12)
 #define SIGERR_INVAL  (-22)
+#define SIGERR_RESTART (-512)
+#define SIGERR_INTR    (-4)
 
 struct process;
 
@@ -101,6 +107,7 @@ typedef struct {
     sigmask_t blocked;
     sigmask_t restore_mask;
     bool restore_mask_valid;
+    bool stopped;
     uint64_t altstack_sp;
     uint64_t altstack_size;
     int altstack_flags;
@@ -148,6 +155,10 @@ bool signal_is_ignored(const signal_state_t* s, int sig);
 sig_disposition_t signal_resolve(struct process* proc, int sig, const sig_info_t* info, sig_delivery_t* out);
 
 int signal_next_delivery(sig_delivery_t* out);
+bool signal_enter_handler(registers_t* regs, const sig_delivery_t* delivery);
+bool signal_deliver_interrupt(registers_t* regs);
+void signal_stop_current(struct process* proc);
+void signal_fault_current(int sig, int code, uint64_t addr, registers_t* regs);
 void signal_terminate_current(int sig, bool core);
 
 int signal_action_get(struct process* proc, int sig, sig_action_t* out);

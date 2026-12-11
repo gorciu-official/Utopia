@@ -16,3 +16,8 @@ void arch_fpu_save(void* state) {
 void arch_fpu_restore(const void* state) {
     (void)state;
 }
+
+bool arch_fpu_state_valid(const void* state) {
+    (void)state;
+    return true;
+}

@@ -19,11 +19,8 @@ sig_disposition_t signal_disposition(const signal_state_t* s, int sig) {
     return SIG_DISP_HANDLE;
 }
 
-// whether to ignore signal. this is only because not all things are now implemented
-// (no way)
 bool signal_is_ignored(const signal_state_t* s, int sig) {
-    sig_disposition_t d = signal_disposition(s, sig);
-    return d == SIG_DISP_IGNORE || d == SIG_DISP_STOP || d == SIG_DISP_CONTINUE;
+    return signal_disposition(s, sig) == SIG_DISP_IGNORE;
 }
 
 static sigmask_t handler_block_mask(const sig_action_t* action, int sig) {

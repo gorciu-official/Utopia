@@ -2,6 +2,7 @@
 #include <arch/common.h>
 #include <exec/scheduler.h>
 #include <exec/process.h>
+#include <exec/signal.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
@@ -335,6 +336,9 @@ registers_t* scheduler_schedule(registers_t* regs) {
     if (interrupted_kernel && curr->process != NULL && curr->state != THREAD_STATE_BLOCKED)
         return regs;
 
+    if (!interrupted_kernel && curr->process)
+        signal_deliver_interrupt(regs);
+
     if (curr->regs) {
         memcpy(curr->regs, regs, sizeof(registers_t));
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
@@ -526,12 +530,30 @@ void scheduler_wake_all(wait_queue_t* wq) {
     sched_unlock(flags);
 }
 
-void scheduler_sleep_until(uint64_t deadline_ns) {
+bool scheduler_wait_interruptible(wait_queue_t* wq, uint64_t seq) {
+    if (signal_pending_current())
+        return false;
+
+    scheduler_wait(wq, seq);
+    return !signal_pending_current();
+}
+
+void scheduler_interrupt(thread_t* t) {
+    if (!t)
+        return;
+
+    wait_queue_t* wq = __atomic_load_n(&t->waiting_on, __ATOMIC_ACQUIRE);
+    if (wq)
+        scheduler_wake_all(wq);
+}
+
+bool scheduler_sleep_until(uint64_t deadline_ns) {
     for (;;) {
         uint64_t seq = wait_queue_snapshot(&sleep_wq);
         if (clock_get_ns_time() >= deadline_ns)
-            return;
-        scheduler_wait(&sleep_wq, seq);
+            return true;
+        if (!scheduler_wait_interruptible(&sleep_wq, seq))
+            return false;
     }
 }
 

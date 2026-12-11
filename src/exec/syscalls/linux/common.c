@@ -762,6 +762,7 @@ extern SYSCALL_DEFINE_LINUX(tgkill);
 extern SYSCALL_DEFINE_LINUX(rt_sigaction);
 extern SYSCALL_DEFINE_LINUX(rt_sigprocmask);
 extern SYSCALL_DEFINE_LINUX(rt_sigpending);
+extern SYSCALL_DEFINE_LINUX(rt_sigreturn);
 extern SYSCALL_DEFINE_LINUX(rt_sigsuspend);
 extern SYSCALL_DEFINE_LINUX(sigaltstack);
 
@@ -855,6 +856,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [112] = syscall_linux_setsid,
     [121] = syscall_linux_getpgid,
     [124] = syscall_linux_getsid,
+    [15]  = syscall_linux_rt_sigreturn,
     [127] = syscall_linux_rt_sigpending,
     [130] = syscall_linux_rt_sigsuspend,
     [131] = syscall_linux_sigaltstack,
@@ -976,6 +978,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [134] = syscall_linux_rt_sigaction,
     [135] = syscall_linux_rt_sigprocmask,
     [136] = syscall_linux_rt_sigpending,
+    [139] = syscall_linux_rt_sigreturn,
     [142] = syscall_linux_reboot,
     [160] = syscall_linux_uname,
     [161] = syscall_linux_sethostname,
