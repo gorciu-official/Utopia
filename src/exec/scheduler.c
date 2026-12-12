@@ -1,3 +1,4 @@
+#include <constants.h>
 #include <arch/memory.h>
 #include <arch/common.h>
 #include <exec/scheduler.h>
@@ -507,6 +508,34 @@ void scheduler_wait(wait_queue_t* wq, uint64_t seq) {
     curr->state      = THREAD_STATE_BLOCKED;
 
     arch_invi(0x41);
+
+    if (curr->state == THREAD_STATE_BLOCKED) {
+        curr->waiting_on = NULL;
+        curr->state = THREAD_STATE_RUNNING;
+    }
+    arch_restore_interrupts(flags);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    unsigned long flags = arch_save_interrupts();
+
+    if (__atomic_load_n(&wq->seq, __ATOMIC_ACQUIRE) != seq) {
+        arch_restore_interrupts(flags);
+        return;
+    }
+
+    uint32_t cpu_id = current_processor_id();
+    thread_t* curr = current_threads[cpu_id];
+
+    if (!curr || curr == idle_threads[cpu_id]) {
+        __asm__ volatile("msr daifclr, #2; wfi; msr daifset, #2" ::: "memory");
+        arch_restore_interrupts(flags);
+        return;
+    }
+
+    curr->waiting_on = wq;
+    curr->wait_seq   = seq;
+    curr->state      = THREAD_STATE_BLOCKED;
+
+    arch_wfi();
 
     if (curr->state == THREAD_STATE_BLOCKED) {
         curr->waiting_on = NULL;
