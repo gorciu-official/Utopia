@@ -4,6 +4,9 @@ endif
 ifeq ($(ARCH),x86_64)
     QEMU := qemu-system-x86_64
 endif
+ifeq ($(ARCH),aarch64)
+    QEMU := qemu-system-aarch64
+endif
 
 QEMU_RAM ?= 4G
 
@@ -30,6 +33,12 @@ ifeq ($(ARCH),riscv64)
     QEMU_FLAGS += -machine virt -device ramfb
     QEMU_FLAGS += -drive if=pflash,format=raw,unit=0,file=target/third-party.riscv64.edk2/RISCV_VIRT_CODE.fd,readonly=on
     QEMU_FLAGS += -drive if=pflash,format=raw,unit=1,file=target/third-party.riscv64.edk2/RISCV_VIRT_VARS.fd
+endif
+
+ifeq ($(ARCH),aarch64)
+    QEMU_FLAGS += -machine virt -device ramfb
+    QEMU_FLAGS += -drive if=pflash,format=raw,unit=0,file=target/third-party.aarch64.edk2/AA64_VIRT_CODE.fd,readonly=on
+    QEMU_FLAGS += -drive if=pflash,format=raw,unit=1,file=target/third-party.aarch64.edk2/AA64_VIRT_VARS.fd
 endif
 
 ifeq ($(DISPLAY), false)

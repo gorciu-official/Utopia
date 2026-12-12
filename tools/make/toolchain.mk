@@ -79,7 +79,7 @@ ifeq ($(ARCH),riscv64)
     C_TARGET ?= riscv64-unknown-elf
 endif
 ifeq ($(ARCH),aarch64)
-    CFLAGS += -march=armv8-a -DARCHITECTURE=3 -Wno-error
+    CFLAGS += -march=armv8-a -DARCHITECTURE=3 -mgeneral-regs-only
     ASFLAGS += -march=armv8-a -c
     LDFLAGS += -m aarch64elf
     C_TARGET ?= aarch64-unknown-elf

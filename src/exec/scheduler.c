@@ -231,8 +231,9 @@ static void thread_set_initial_stack(registers_t* regs, thread_stack_t* stack, i
 }
 #endif
 
-thread_t* thread_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring,
-                        thread_stack_t* stack) {
+thread_t* thread_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack) {
+    (void)entry_point; (void)arg;
+
     scheduler_reap();
 
     thread_t* t = tcb_alloc(name);
@@ -263,6 +264,7 @@ thread_t* thread_create(const char* name, void (*entry_point)(void*), uint64_t a
     t->stacks.main = stack;
 
     registers_t* regs = t->regs;
+    (void)regs;
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     regs->rip    = (uintptr_t)entry_point;

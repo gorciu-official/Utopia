@@ -464,6 +464,8 @@ fail_pt:
 }
 
 void process_replace(process_t* proc, thread_t* thread, struct registers* frame, struct elf_prepared* prepared, const char* name) {
+    (void)frame;
+
     uint64_t* old_pt = proc->page_table;
     thread_stack_t* old_stack = thread->stacks.main;
 
