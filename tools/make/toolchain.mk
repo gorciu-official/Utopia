@@ -18,7 +18,7 @@ else ifeq ($(ARCH),riscv64)
     RUST_TARGET := riscv64gc-unknown-none-elf
 else ifeq ($(ARCH),aarch64)
     AS := $(CC)
-    RUST_TARGET := aarch64-unknown-none-elf
+    RUST_TARGET := aarch64-unknown-none
 endif
 
 ifeq ($(ARCH),x86_64)

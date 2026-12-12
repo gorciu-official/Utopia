@@ -46,6 +46,10 @@ static inline uintptr_t read_page_table_root(void) {
     uint64_t satp;
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     return (uintptr_t)((satp & ((1ULL << 44) - 1)) << 12);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    uint64_t ttbr1;
+    __asm__ volatile("mrs %0, ttbr1_el1" : "=r"(ttbr1));
+    return (uintptr_t)(ttbr1 & 0x0000FFFFFFFFF000ULL);
 #endif
 }
 
@@ -328,11 +332,14 @@ registers_t* scheduler_schedule(registers_t* regs) {
     if (__atomic_load_n(&sleep_wq.head, __ATOMIC_ACQUIRE))
         scheduler_wake_all(&sleep_wq);
 
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+    #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     bool interrupted_kernel = (regs->cs & 3) == 0;
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     bool interrupted_kernel = (regs->sstatus & (1UL << 8)) != 0; /* SPP */
-#endif
+    #elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    bool interrupted_kernel = ((regs->spsr_el1 >> 2) & 0x3U) != 0U; /* EL > 0 (EL1) */
+    #endif
+
     if (interrupted_kernel && curr->process != NULL && curr->state != THREAD_STATE_BLOCKED)
         return regs;
 
