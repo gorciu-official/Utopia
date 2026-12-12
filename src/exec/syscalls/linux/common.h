@@ -75,23 +75,6 @@ struct stat {
 }__attribute__((packed));
 #endif
 
-struct termios {
-    uint32_t c_iflag;
-    uint32_t c_oflag;
-    uint32_t c_cflag;
-    uint32_t c_lflag;
-    uint8_t c_cc[20];
-
-    union {
-        uint32_t __ispeed;
-        uint32_t c_ispeed;
-    };
-    union {
-        uint32_t __ospeed;
-        uint32_t c_ospeed;
-    };
-} __attribute__((packed));
-
 struct linux_dirent64 {
     uint64_t        d_ino;
     int64_t         d_off;
@@ -212,8 +195,6 @@ struct winsize {
 #define KDGETMODE  0x4B3B
 #define KD_TEXT     0
 #define KD_GRAPHICS 1
-
-#define TERMIOS_ECHO	0000010
 
 #define WNOHANG    0x00000001
 #define WUNTRACED  0x00000002

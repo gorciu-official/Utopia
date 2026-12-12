@@ -26,6 +26,8 @@ typedef struct file_desc {
 typedef struct process {
     uint32_t pid;
     uint32_t ppid;
+    uint32_t pgid;
+    uint32_t sid;
     char name[32];
     uint64_t* page_table;
     uint64_t brk_start;
@@ -66,6 +68,7 @@ extern spinlock_t process_lock;
 extern process_t* process_get(uint32_t pid);
 extern process_t* process_get_locked(uint32_t pid);
 extern process_t* process_get_by_tid_locked(uint32_t tid);
+extern process_t* process_first_locked(void);
 extern int process_list_pids(uint32_t* out, int max);
 extern int process_list_fds(uint32_t pid, int* out, int max);
 

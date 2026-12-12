@@ -2,10 +2,13 @@
 #include <config.h>
 
 #include <drivers/framebuffer.h>
+#include <drivers/keyboard.h>
+#include <drivers/clock.h>
 #include <fs/filesystem.h>
 #include <fs/console.h>
 
 #include <exec/process.h>
+#include <exec/pgroup.h>
 #include <exec/scheduler.h>
 #include <exec/loaders/elf.h>
 
@@ -92,6 +95,51 @@ SYSCALL_DEFINE_LINUX(lseek) {
     return SCRC(new_offset);
 }
 
+static bool select_fd_is_console(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+    return (!vnode && fd == 0) || vnode_is_console(vnode);
+}
+
+static bool select_fd_readable(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (vnode && vnode->ops && vnode->ops->poll)
+        return (vnode->ops->poll(vnode, POLLIN) & (POLLIN | POLLHUP | POLLERR)) != 0;
+
+    if (select_fd_is_console(process, fd))
+        return keyboard_readable();
+
+    return true;
+}
+
+#define SELECT_POLL_SLICE_NS 10000000ULL // 10 ms
+
+static int select_scan(process_t* process, int nfds, uint64_t readfds, uint64_t writefds,
+                       uint64_t* ready_readfds, uint64_t* ready_writefds) {
+    int ready_count = 0;
+    *ready_readfds = 0;
+    *ready_writefds = 0;
+
+    for (int fd = 0; fd < nfds; fd++) {
+        uint64_t mask = 1ULL << fd;
+
+        if (!process->fds[fd].used)
+            continue;
+
+        if ((readfds & mask) && select_fd_readable(process, fd)) {
+            *ready_readfds |= mask;
+            ready_count++;
+        }
+
+        if (writefds & mask) {
+            *ready_writefds |= mask;
+            ready_count++;
+        }
+    }
+
+    return ready_count;
+}
+
 SYSCALL_DEFINE_LINUX(pselect6) {
     (void)thread;
 
@@ -106,11 +154,7 @@ SYSCALL_DEFINE_LINUX(pselect6) {
     void* readfds_ptr = (void*)regs->arg2;
     void* writefds_ptr = (void*)regs->arg3;
     void* exceptfds_ptr = (void*)regs->arg4;
-    uint64_t timeout_ptr = regs->arg5;
-    uint64_t sigmask_ptr = regs->arg6;
-
-    (void)timeout_ptr;
-    (void)sigmask_ptr;
+    const void* timeout_ptr = (const void*)regs->arg5;
 
     uint64_t readfds = 0;
     uint64_t writefds = 0;
@@ -121,27 +165,40 @@ SYSCALL_DEFINE_LINUX(pselect6) {
     if (writefds_ptr && copy_from_user(process, &writefds, writefds_ptr, sizeof(writefds)) != 0)
         return SCRC(-EFAULT);
 
-    uint64_t ready_readfds = 0;
-    uint64_t ready_writefds = 0;
-    uint64_t ready_exceptfds = 0;
+    bool infinite = timeout_ptr == NULL;
+    uint64_t deadline = 0;
 
-    int ready_count = 0;
+    if (!infinite) {
+        struct linux_timespec tmo;
+        if (copy_from_user(process, &tmo, timeout_ptr, sizeof(tmo)) != 0)
+            return SCRC(-EFAULT);
 
-    for (int fd = 0; fd < nfds; fd++) {
-        uint64_t mask = 1ULL << fd;
+        if (tmo.tv_sec < 0 || tmo.tv_nsec < 0 || tmo.tv_nsec >= (int64_t)LINUX_NS_PER_SEC)
+            return SCRC(-EINVAL);
 
-        if (process->fds[fd].used) {
-            if (readfds & mask) {
-                ready_readfds |= mask;
-                ready_count++;
-            }
-
-            if (writefds & mask) {
-                ready_writefds |= mask;
-                ready_count++;
-            }
-        }
+        deadline = clock_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)tmo.tv_sec + (uint64_t)tmo.tv_nsec;
     }
+
+    uint64_t ready_readfds, ready_writefds;
+    int ready_count = select_scan(process, nfds, readfds, writefds, &ready_readfds, &ready_writefds);
+
+    // nothing is ready: sleep in short slices until something is or the timeout runs out
+    while (ready_count == 0) {
+        uint64_t now = clock_get_ns_time();
+        if (!infinite && now >= deadline)
+            break;
+
+        uint64_t wake = now + SELECT_POLL_SLICE_NS;
+        if (!infinite && wake > deadline)
+            wake = deadline;
+
+        if (!scheduler_sleep_until(wake))
+            return SCRC(-EINTR);
+
+        ready_count = select_scan(process, nfds, readfds, writefds, &ready_readfds, &ready_writefds);
+    }
+
+    uint64_t ready_exceptfds = 0;
 
     if (readfds_ptr && copy_to_user(process, readfds_ptr, &ready_readfds, sizeof(ready_readfds)) != 0)
         return SCRC(-EFAULT);
@@ -685,32 +742,31 @@ SYSCALL_DEFINE_LINUX(getrandom) {
 SYSCALL_DEFINE_LINUX(getpgid) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
-
-    uint64_t pid = regs->arg1;
-    return SCRC(pid == 0 ? process->pid : pid);
+    return SCRC(process_group_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(getpgrp) {
     (void)thread; (void)regs;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
+    return SCRC(process->pgid);
 }
 
 SYSCALL_DEFINE_LINUX(getsid) {
-    (void)thread; (void)regs;
+    (void)thread;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
+    return SCRC(process_session_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(setpgid) {
-    (void)thread; (void)process; (void)regs;
-    return SCRC(0);
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+    return SCRC(process_group_set(process, (int)regs->arg1, (int)regs->arg2));
 }
 
 SYSCALL_DEFINE_LINUX(setsid) {
     (void)thread; (void)regs;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
+    return SCRC(process_session_create(process));
 }
 
 SYSCALL_DEFINE_LINUX(reboot) {

@@ -8,6 +8,8 @@
 #include <exec/signal.h>
 
 #include <drivers/keyboard.h>
+#include <drivers/tty.h>
+#include <drivers/framebuffer.h>
 #include <drivers/arch-specific/ps2.h>
 
 #define KBD_BUF_SIZE 256
@@ -58,6 +60,26 @@ bool keyboard_available(void) {
     return kbd_head != kbd_tail;
 }
 
+bool keyboard_readable(void) {
+    if (keyboard_is_raw() || !tty_canonical())
+        return keyboard_available();
+
+    unsigned long flags = arch_save_interrupts();
+    spinlock_acquire(&kbd_lock);
+
+    bool line = false;
+    for (uint32_t i = kbd_tail; i != kbd_head; i = (i + 1) % KBD_BUF_SIZE) {
+        if (kbd_buf[i] == '\n') {
+            line = true;
+            break;
+        }
+    }
+
+    spinlock_release(&kbd_lock);
+    arch_restore_interrupts(flags);
+    return line;
+}
+
 int keyboard_get_mode(void) {
     return kbd_mode;
 }
@@ -85,7 +107,22 @@ void keyboard_push_raw(uint8_t code) {
     kbd_push((char)code);
 }
 
-bool keyboard_should_putchar = true;
+static void echo_signal_char(char c) {
+    if (!tty_echoes_control_chars())
+        return;
+
+    framebuffer_putchar('^', 0xFFFFFF, 0x000000);
+    framebuffer_putchar((char)(c + 0x40), 0xFFFFFF, 0x000000);
+}
+
+static void raise_tty_signal(int sig, char c) {
+    echo_signal_char(c);
+
+    if (tty_flushes_on_signal())
+        kbd_flush();
+
+    tty_signal_foreground(sig);
+}
 
 void keyboard_handle_keypress(keyboard_pressed_key_t key) {
     if unlikely (key.kind != KEYBOARD_PRESSED_KEY_KIND_CHAR)
@@ -97,7 +134,13 @@ void keyboard_handle_keypress(keyboard_pressed_key_t key) {
     if unlikely (key.character == '\r')
         key.character = '\n';
 
-    if (keyboard_should_putchar) {
+    int sig = tty_signal_for_char(key.character);
+    if (sig) {
+        raise_tty_signal(sig, key.character);
+        return;
+    }
+
+    if (tty_echo_enabled()) {
         if (key.character == '\b')
             framebuffer_delchar();
         else
@@ -111,16 +154,18 @@ int keyboard_read(char* buffer, uint64_t size) {
     uint64_t n = 0;
     if (size == 0) return 0;
 
+    tty_adopt_foreground(process_get_current());
+
     for (;;) {
         uint64_t seq = wait_queue_snapshot(&kbd_wq);
-        bool raw = keyboard_is_raw();
+        bool line_mode = !keyboard_is_raw() && tty_canonical();
 
         char c;
         while (n < size && kbd_pop(&c)) {
             buffer[n++] = c;
-            if (!raw && c == '\n') return n;
+            if (line_mode && c == '\n') return n;
         }
-        if (n == size || (raw && n > 0)) return n;
+        if (n == size || (!line_mode && n > 0)) return n;
 
         if (!scheduler_wait_interruptible(&kbd_wq, seq))
             return n > 0 ? (int)n : SIGERR_RESTART;

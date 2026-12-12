@@ -34,6 +34,9 @@ static char shift_keymap[128] = {
 
 static uint8_t SHIFT_LEFT_PRESSED = 0;
 static uint8_t SHIFT_RIGHT_PRESSED = 0;
+static uint8_t CTRL_PRESSED = 0;
+
+#define PS2_KEY_CTRL 0x1D
 
 #define PS2_PREFIX_EXTENDED 0xE0
 #define PS2_PREFIX_PAUSE    0xE1
@@ -90,6 +93,14 @@ static void handle_raw_scancode(uint8_t scancode) {
         keyboard_push_raw(keycode | (scancode & 0x80));
 }
 
+static char to_control_char(char c) {
+    bool letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+    if (letter || c == '\\')
+        return c & 0x1f;
+
+    return c;
+}
+
 void ps2_interrupt_handler() {
     uint8_t scancode = read_scancode();
 
@@ -114,6 +125,9 @@ void ps2_interrupt_handler() {
         case 0x36:
             SHIFT_RIGHT_PRESSED = 0;
             break;
+        case PS2_KEY_CTRL:
+            CTRL_PRESSED = 0;
+            break;
         }
         return;
     } else if (key == 0x2A) {
@@ -122,9 +136,14 @@ void ps2_interrupt_handler() {
     } else if (key == 0x36) {
         SHIFT_RIGHT_PRESSED = 1;
         return;
+    } else if (key == PS2_KEY_CTRL) {
+        CTRL_PRESSED = 1;
+        return;
     }
 
     char character = (SHIFT_LEFT_PRESSED || SHIFT_RIGHT_PRESSED) ? shift_keymap[key] : keymap[key];
+    if (CTRL_PRESSED)
+        character = to_control_char(character);
     keyboard_handle_keypress((keyboard_pressed_key_t){
         .kind = KEYBOARD_PRESSED_KEY_KIND_CHAR,
         .character = character

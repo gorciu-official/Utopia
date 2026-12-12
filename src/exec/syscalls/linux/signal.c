@@ -59,22 +59,20 @@ SYSCALL_DEFINE_LINUX(pause) {
     return SCRC(-EINTR);
 }
 
-static int kill_target_pid(const process_t* process, int64_t pid) {
-    if (pid > 0) return (int)pid;
-    if (pid == 0) return (int)process->pid;
-    if (pid == -1) return 0;
-    return (int)-pid;
+static int kill_target(process_t* process, int pid, int sig) {
+    sig_info_t info = sender_info(process, SI_USER);
+
+    if (pid > 0)  return signal_send_pid(pid, sig, &info);
+    if (pid == 0) return signal_send_pgrp(process->pgid, sig, &info);
+    if (pid == -1) return signal_send_all(process, sig, &info);
+    return signal_send_pgrp((uint32_t)(-(int64_t)pid), sig, &info);
 }
 
 SYSCALL_DEFINE_LINUX(kill) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
-    int target = kill_target_pid(process, (int64_t)regs->arg1);
-    if (!target) return SCRC(-ESRCH);
-
-    sig_info_t info = sender_info(process, SI_USER);
-    return SCRC(signal_send_pid(target, (int)regs->arg2, &info));
+    return SCRC(kill_target(process, (int)regs->arg1, (int)regs->arg2));
 }
 
 SYSCALL_DEFINE_LINUX(tkill) {

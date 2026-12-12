@@ -6,6 +6,7 @@
 #include <fs/procfs.h>
 #include <fs/console.h>
 #include <drivers/keyboard.h>
+#include <drivers/tty.h>
 #include <drivers/framebuffer.h>
 
 #include <lib/screen.h>
@@ -16,13 +17,11 @@
 #include "../common.h"
 #include "common.h"
 
-extern bool keyboard_should_putchar;
-
 #define USER_VA_LIMIT (1ULL << USER_VA_BITS)
 
 #define MAX_SYSCALL_IO_BYTES (1 * 1024 * 1024)
 
-#define LINUX_KERNEL_TERMIOS_SIZE 36
+_Static_assert(sizeof(tty_termios_t) == 36, "tty_termios_t must match the Linux kernel termios layout");
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
@@ -302,6 +301,48 @@ static int ioctl_keyboard(process_t* process, unsigned long cmd, void* arg) {
     return copy_to_user(process, arg, &mode, sizeof(mode)) == 0 ? 0 : -EFAULT;
 }
 
+static bool is_tty_ioctl(unsigned long cmd) {
+    return cmd == TCGETS || cmd == TCSETS || cmd == TCSETSW || cmd == TCSETSF
+        || cmd == TIOCGPGRP || cmd == TIOCSPGRP;
+}
+
+static int ioctl_termios_get(process_t* process, void* arg) {
+    tty_termios_t tos;
+    tty_termios_get(&tos);
+    return (arg && copy_to_user(process, arg, &tos, sizeof(tos)) == 0) ? 0 : -EFAULT;
+}
+
+static int ioctl_termios_set(process_t* process, void* arg) {
+    tty_termios_t tos;
+    if (!arg || copy_from_user(process, &tos, arg, sizeof(tos)) != 0)
+        return -EFAULT;
+
+    tty_termios_set(&tos);
+    return 0;
+}
+
+static int ioctl_pgrp_get(process_t* process, void* arg) {
+    int pgrp = (int)tty_foreground_pgrp(process);
+    return (arg && copy_to_user(process, arg, &pgrp, sizeof(pgrp)) == 0) ? 0 : -EFAULT;
+}
+
+static int ioctl_pgrp_set(process_t* process, void* arg) {
+    int pgrp;
+    if (!arg || copy_from_user(process, &pgrp, arg, sizeof(pgrp)) != 0)
+        return -EFAULT;
+
+    return tty_set_foreground_pgrp(process, pgrp);
+}
+
+static int ioctl_tty(process_t* process, unsigned long cmd, void* arg) {
+    switch (cmd) {
+    case TCGETS:     return ioctl_termios_get(process, arg);
+    case TIOCGPGRP:  return ioctl_pgrp_get(process, arg);
+    case TIOCSPGRP:  return ioctl_pgrp_set(process, arg);
+    default:         return ioctl_termios_set(process, arg);
+    }
+}
+
 SYSCALL_DEFINE_LINUX(ioctl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -320,23 +361,10 @@ SYSCALL_DEFINE_LINUX(ioctl) {
         return SCRC(ioctl_keyboard(process, cmd, arg));
     }
 
-    if (cmd == TCSETS) {
-        struct termios tos;
-        memset(&tos, 0, sizeof(tos));
-        if (!arg || copy_from_user(process, &tos, arg, LINUX_KERNEL_TERMIOS_SIZE) != 0)
-            return SCRC(-EFAULT);
-        keyboard_should_putchar = !!(tos.c_lflag & TERMIOS_ECHO);
-    } else if (cmd == TCGETS) {
-        struct termios tos = {0};
-        if (!arg || copy_to_user(process, arg, &tos, LINUX_KERNEL_TERMIOS_SIZE) != 0)
-            return SCRC(-EFAULT);
-    } else if (cmd == TIOCGPGRP) {
-        int pgrp = (int)process->pid;
-        if (!arg || copy_to_user(process, arg, &pgrp, sizeof(pgrp)) != 0)
-            return SCRC(-EFAULT);
-    } else if (cmd == TIOCSPGRP) {
-        /* no-op for now */
-    } else if (cmd == KDSETMODE) {
+    if (is_tty_ioctl(cmd))
+        return SCRC(ioctl_tty(process, cmd, arg));
+
+    if (cmd == KDSETMODE) {
         /* the argument is the mode itself, not a pointer */
         if ((uint64_t)arg == KD_GRAPHICS)
             framebuffer_set_graphics(true, process->pid);

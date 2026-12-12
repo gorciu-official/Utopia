@@ -46,6 +46,10 @@ process_t* process_get_locked(uint32_t pid) {
     return NULL;
 }
 
+process_t* process_first_locked(void) {
+    return process_list_head;
+}
+
 process_t* process_get_by_tid_locked(uint32_t tid) {
     for (process_t* p = process_list_head; p; p = p->next)
         if (p->main_thread && p->main_thread->id == tid) return p;
@@ -132,10 +136,14 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
     }
 
     memset(proc, 0, sizeof(process_t));
+    unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     proc->pid = next_pid++;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
     proc->ppid = 0;
+    proc->pgid = proc->pid;
+    proc->sid = proc->pid;
     strcpy(proc->name, name);
     proc->page_table = pt;
 
@@ -389,10 +397,14 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     if (user_sp < stack_lo || user_sp > USER_STACK_TOP) copy_from = stack_lo; // odd rsp: be safe, copy all
     memcpy((uint8_t*)block + (copy_from - stack_lo), (void*)copy_from, USER_STACK_TOP - copy_from);
 
+    unsigned long pid_irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     child->pid = next_pid++;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(pid_irq);
     child->ppid = parent->pid;
+    child->pgid = parent->pgid;
+    child->sid = parent->sid;
     memcpy(child->name, parent->name, sizeof(child->name));
     child->brk_start     = parent->brk_start;
     child->brk_current   = parent->brk_current;
