@@ -3,6 +3,9 @@
 #define PAGE_PRESENT       (1ULL << 0)
 #define PAGE_RW            (1ULL << 1)
 #define PAGE_USER          (1ULL << 2)
+#define PAGE_PWT           (1ULL << 3)
+#define PAGE_PCD           (1ULL << 4)
+#define PAGE_UNCACHED      (PAGE_PWT | PAGE_PCD)
 #define PAGE_HUGE          (1ULL << 7)
 #define PAGE_SW_DEVICE     (1ULL << 9)
 #define PAGE_NX            (1ULL << 63)
@@ -19,13 +22,13 @@ pte_t arch_pte_leaf(uint64_t phys, vm_flags_t flags, bool huge) {
     if (flags & VMF_USER)    pte |= PAGE_USER;
     if (!(flags & VMF_EXEC)) pte |= PAGE_NX;
     if (flags & VMF_GLOBAL)  pte |= PAGE_GLOBAL;
-    if (flags & VMF_DEVICE)  pte |= PAGE_SW_DEVICE;
+    if (flags & VMF_DEVICE)  pte |= PAGE_SW_DEVICE | PAGE_UNCACHED;
     if (huge)                pte |= PAGE_HUGE;
     return pte;
 }
 
 pte_t arch_pte_with_flags(pte_t existing, vm_flags_t flags) {
-    pte_t pte = existing & (PAGE_PHYS_MASK | PAGE_HUGE | PAGE_PRESENT | PAGE_SW_DEVICE);
+    pte_t pte = existing & (PAGE_PHYS_MASK | PAGE_HUGE | PAGE_PRESENT | PAGE_SW_DEVICE | PAGE_UNCACHED);
     if (flags & VMF_WRITE)   pte |= PAGE_RW;
     if (flags & VMF_USER)    pte |= PAGE_USER;
     if (!(flags & VMF_EXEC)) pte |= PAGE_NX;

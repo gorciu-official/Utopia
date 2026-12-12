@@ -33,6 +33,10 @@ static uint32_t memory_map_count = 0;
 static bool pmm_initialized = false;
 static spinlock_t spin = {0};
 
+bool pmm_is_initialized(void) {
+    return pmm_initialized;
+}
+
 void memory_init_base(void) {
     vmm_init();
 

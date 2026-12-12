@@ -23,16 +23,33 @@ const UART_MCR_DTR_RTS_OUT2: u8 = 0b1011;
 const UART_READY: u8 = 1 << 5;
 const UART_DATA_READY: u8 = 1 << 0;
 const UART_MAX_BYTES_PER_IRQ: usize = 256;
+const UART_MMIO_SIZE: u64 = 0x1000;
 
 use core::ffi::c_char;
+use core::ptr::null_mut;
+use core::sync::atomic::{AtomicPtr, Ordering};
 
 use crate::kernel::ffi::{
-    KeyboardKeyPress, KeyboardKeyPressKind, keyboard_handle_keypress, phys_to_virt,
+    KeyboardKeyPress, KeyboardKeyPressKind, keyboard_handle_keypress, map_device_range,
 };
+
+static UART_REGISTERS: AtomicPtr<u8> = AtomicPtr::new(null_mut());
+
+fn uart_registers() -> *mut u8 {
+    UART_REGISTERS.load(Ordering::Acquire)
+}
+
+unsafe fn map_uart_registers() -> bool {
+    let registers = unsafe { map_device_range(UART_BASE as u64, UART_MMIO_SIZE) } as *mut u8;
+
+    UART_REGISTERS.store(registers, Ordering::Release);
+
+    !registers.is_null()
+}
 
 unsafe fn configure_uart() {
     unsafe {
-        let uart = phys_to_virt(UART_BASE) as *mut u8;
+        let uart = uart_registers();
 
         uart.add(UART_IER).write_volatile(0);
         uart.add(UART_LCR).write_volatile(UART_LCR_8N1);
@@ -57,8 +74,11 @@ unsafe fn handle_received_byte(uart: *mut u8) {
 
 #[unsafe(no_mangle)]
 extern "C" fn arch_serial_putchar(c: i8) {
-    let virt_addr: usize = unsafe { phys_to_virt(UART_BASE) };
-    let uart = virt_addr as *mut u8;
+    let uart = uart_registers();
+
+    if uart.is_null() {
+        return;
+    }
 
     while (unsafe { uart.add(UART_LSR).read_volatile() } & UART_READY) == 0 {}
 
@@ -67,8 +87,11 @@ extern "C" fn arch_serial_putchar(c: i8) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn arch_uart_handler() {
-    let virt_addr = unsafe { phys_to_virt(UART_BASE) };
-    let uart = virt_addr as *mut u8;
+    let uart = uart_registers();
+
+    if uart.is_null() {
+        return;
+    }
 
     for _ in 0..UART_MAX_BYTES_PER_IRQ {
         let lsr = unsafe { uart.add(UART_LSR).read_volatile() };
@@ -83,6 +106,10 @@ pub extern "C" fn arch_uart_handler() {
 
 #[unsafe(no_mangle)]
 extern "C" fn arch_init_serial() -> isize {
+    if !unsafe { map_uart_registers() } {
+        return -1;
+    }
+
     // limine has a habit of fucking up serial for some reason so let's
     // clear the script with ANSI magic ;)
     let clear_seq: &str = "\x1b[2J\x1b[3J\x1b[H";

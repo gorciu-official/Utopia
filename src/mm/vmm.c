@@ -42,7 +42,23 @@ void vmm_init(void) {
     #endif
 }
 
+#define EARLY_PT_POOL_PAGES 16
+
+static uint8_t early_pt_pool[EARLY_PT_POOL_PAGES][4096] __attribute__((aligned(4096)));
+static size_t early_pt_used = 0;
+
+static uint64_t* early_pt_alloc(void) {
+    if (early_pt_used == EARLY_PT_POOL_PAGES) return NULL;
+
+    uint64_t phys = kernel_virt_to_phys(early_pt_pool[early_pt_used++]);
+    uint64_t* table = phys_to_virt(phys);
+    memset(table, 0, 4096);
+    return table;
+}
+
 uint64_t* pt_pool_alloc(void) {
+    if (!pmm_is_initialized()) return early_pt_alloc();
+
     void* page = page_alloc(1);
     if (!page) return page;
     memset(page, 0, 4096);
@@ -117,6 +133,22 @@ int map_physical_range(uint64_t phys_start, uint64_t size, vm_flags_t flags) {
     }
 
     return 0;
+}
+
+void* map_device_range(uint64_t phys_start, uint64_t size) {
+    if (!page_table_l4) vmm_init();
+
+    uint64_t first_page = phys_start & ~0xFFFULL;
+    uint64_t end = phys_start + size;
+
+    for (uint64_t phys = first_page; phys < end; phys += 0x1000) {
+        uint64_t virt = (uint64_t)phys_to_virt(phys);
+
+        if (map_page_4k(NULL, virt, phys, VMF_WRITE | VMF_DEVICE) != 0)
+            return NULL;
+    }
+
+    return phys_to_virt(phys_start);
 }
 
 void set_page_permissions(uint64_t virt, vm_flags_t flags) {

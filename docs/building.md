@@ -40,10 +40,12 @@ allow for introduction of other bootloaders).
 
 ### Architectures
 
-There are currently two supported architectures - `x86_64` and `RISC-V 64`. Default one is `x86_64`, but 
-this can be changed to RISC-V by using `ARCH=riscv64`. 
+There are currently three supported architectures - x86_64 (`x86_64`), AArch64 / ARM64 (`aarch64`)
+and RISC-V 64 (`riscv64`). Default one is `x86_64`, but this can be changed by using
+an environment variable: `ARCH=your_arch_here`. For details about support levels of each of those 
+architectures, please reread README.md.
 
-If you want to use QEMU with an Utopia build architecture different from your host system, you will need 
+If you want to use QEMU with an Utopia build architecture different from your host system, you will need
 to disable KVM with `USE_HOST_CPU=false`. This also applies to running Utopia in QEMU on Windows (but 
 Makefile is written for Unix-like systems, so you may have issues regardless).
 
@@ -85,4 +87,5 @@ chmod +x tools/mk_bootloader_cfg.sh
 This will build bootloader configuration for **x86_64** (every architecture detects other initramfs). To 
 change architecture, prefix the second command with `ARCH=your_architecture_here`.
 
-Alternatively, you may just delete old configuration files from `src/build/`, specifically `limine.conf`, then rebuild the kernel.
+Alternatively, you may just delete old configuration files from `src/build/`, specifically `limine.conf`, 
+then rebuild the kernel.

@@ -3,6 +3,7 @@
 #include <constants.h>
 #include <lib/screen.h>
 #include <arch/x86_64/common.h>
+#include <arch/x86_64/clock.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <config.h>
@@ -61,19 +62,13 @@ void boot_ap(uint8_t target_apic_id) {
 
     ap_alive_table[target_apic_id] = 0;
 
-    volatile uint32_t* lapic_high = (uint32_t*)phys_to_virt(0xFEE00310);
-    volatile uint32_t* lapic_low  = (uint32_t*)phys_to_virt(0xFEE00300);
-
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004500;
+    lapic_send_ipi(target_apic_id, 0x00004500);
     delay(10000);
 
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004670;
+    lapic_send_ipi(target_apic_id, 0x00004670);
     delay(10000);
 
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004670;
+    lapic_send_ipi(target_apic_id, 0x00004670);
     delay(10000);
 
     for (int timeout = 0; timeout < 100000; timeout++) {

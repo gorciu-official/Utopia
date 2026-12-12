@@ -30,5 +30,6 @@ extern void* memcpy(void* dest, const void* src, size_t n);
 extern int memcmp(const void* a, const void* b, size_t n);
 extern void* memmove(void *dst, const void *src, size_t n);
 
+bool pmm_is_initialized(void);
 void memory_init_base();
 void memory_init();
