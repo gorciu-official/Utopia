@@ -101,9 +101,13 @@ pte_t arch_pte_set_exec(pte_t pte, bool executable) {
 }
 
 pte_t arch_pte_child_leaf(pte_t parent, uint64_t child_phys, int child_level) {
-    (void)child_level;
     uint64_t non_addr = parent & ~PTE_ADDR_MASK;
-    return arm64_phys_to_oa(child_phys) | non_addr | PTE_VALID | PTE_AF;
+    pte_t pte = arm64_phys_to_oa(child_phys) | non_addr | PTE_VALID | PTE_AF;
+
+    if (child_level == 0) {
+        pte |= PTE_TYPE_PAGE;
+    }
+    return pte;
 }
 
 pte_t arch_pte_with_phys(pte_t existing, uint64_t phys) {
@@ -118,7 +122,13 @@ bool arch_pte_is_leaf(pte_t pte, int level) {
     if (!(pte & PTE_VALID)) {
         return false;
     }
-    return level == 3 || ((pte & PTE_TYPE_PAGE) == 0);
+    if (level == 0) {
+        return true;
+    }
+    if (level >= 3) {
+        return false;
+    }
+    return (pte & PTE_TYPE_PAGE) == 0;
 }
 
 uint64_t arch_pte_phys(pte_t pte) {
