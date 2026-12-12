@@ -418,7 +418,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
     sched_unlock(flags);
 
     if (cr3 && (force || cr3 != active_cr3[cpu_id])) {
-        write_cr3(cr3);
+        arch_set_page_table_root(cr3);
         active_cr3[cpu_id] = cr3;
     }
 
@@ -451,7 +451,7 @@ void thread_exit_status(int status) {
         }
 
         if (boot_cr3[cpu_id]) {
-            write_cr3(boot_cr3[cpu_id]);
+            arch_set_page_table_root(boot_cr3[cpu_id]);
             active_cr3[cpu_id] = boot_cr3[cpu_id];
         }
 

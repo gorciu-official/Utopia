@@ -228,7 +228,7 @@ void process_terminate(process_t* proc) {
     if (proc->page_table) {
         if (page_table_l4) {
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-            write_cr3(kernel_page_table_phys());
+            arch_set_page_table_root(kernel_page_table_phys());
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
             uint64_t satp = (9ULL << 60) | (kernel_page_table_phys() >> 12);
             __asm__ volatile("csrw satp, %0\nsfence.vma\n" :: "r"(satp) : "memory");
@@ -468,7 +468,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     thread_stack_t* old_stack = thread->stacks.main;
 
     proc->page_table = prepared->l4;
-    write_cr3(hhdm_virt_to_phys(prepared->l4));
+    arch_set_page_table_root(hhdm_virt_to_phys(prepared->l4));
 
     free_page_table(old_pt);
     vm_page_list_free(&proc->owned_pages);

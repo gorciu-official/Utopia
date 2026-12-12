@@ -10,7 +10,7 @@
 #define MXCSR_OFFSET       24
 
 static bool xsave_enabled(void) {
-    return read_cr4() & CR4_OSXSAVE;
+    return arch_x86_64_read_cr4() & CR4_OSXSAVE;
 }
 
 static size_t xsave_area_size(void) {

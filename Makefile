@@ -9,7 +9,7 @@ default_target: all
 ROOT_DIR  := .
 
 ARCH                    ?= x86_64
-SUPPORTED_ARCHITECTURES := x86_64 riscv64
+SUPPORTED_ARCHITECTURES := x86_64 aarch64 riscv64
 
 ifeq ($(filter $(ARCH),$(SUPPORTED_ARCHITECTURES)),)
     $(error Unsupported ARCH='$(ARCH)'. Supported values: $(SUPPORTED_ARCHITECTURES))

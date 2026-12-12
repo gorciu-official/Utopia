@@ -15,13 +15,13 @@ bool cpu_has_umip(void) {
 // umip (user mode instruction prevention) is a feature that blocks ring 3 threads from
 // accessing instructions like `sgdt` which allow to read internal cpu descriptor tables,
 // enabling this blocks programs from fingerprinting certain parts of your kernel
-void enable_umip(void) {
+void arch_x86_64_enable_umip(void) {
     if (!cpu_has_umip())
         return printk(KMT_DEBUG, "CPU", "Skipping UMIP for CPU %d, feature unavailable", current_processor_id());
 
-    unsigned long cr4 = read_cr4();
+    unsigned long cr4 = arch_x86_64_read_cr4();
     cr4 |= CPU_CR4_UMIP;
-    write_cr4(cr4);
+    arch_x86_64_write_cr4(cr4);
 
     printk(KMT_DEBUG, "CPU", "Activated UMIP for CPU %d", current_processor_id());
 }

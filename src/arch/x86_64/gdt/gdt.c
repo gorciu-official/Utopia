@@ -77,7 +77,7 @@ static void gdt_set_tss(gdt_slot_t *gdt_target, int idx, uint64_t base, uint32_t
     gdt_target[idx + 1].raw = (uint64_t)base_high32;
 }
 
-void gdt_init() {
+void arch_x86_64_gdt_init() {
     int cpu_id = current_processor_id();
     if (cpu_id >= MAX_CPUS) {
         return;
