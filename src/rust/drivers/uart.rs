@@ -1,6 +1,14 @@
-#![cfg(target_arch = "riscv64")]
+#![cfg(any(target_arch = "riscv64", target_arch = "aarch64"))]
 
+// TODO: this is very much written for known configurations. we should
+//       get the address through another way
+
+#[cfg(target_arch = "riscv64")]
 const UART_BASE: usize = 0x1000_0000;
+
+#[cfg(target_arch = "aarch64")]
+const UART_BASE: usize = 0x9000000;
+
 const UART_RBR: usize = 0;
 const UART_THR: usize = 0;
 const UART_IER: usize = 1;

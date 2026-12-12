@@ -15,7 +15,6 @@ void arch_early_init() {
 }
 
 void arch_general_init() {
-    panic("siema", NULL);
 }
 
 void arch_late_init() {
@@ -36,12 +35,4 @@ void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
 
 void arch_ap_init() {
     clock_init_cpu();
-}
-
-int arch_init_serial() {
-    return 0;
-}
-
-void arch_serial_putchar(char c) {
-    (void)c;
 }
