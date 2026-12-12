@@ -2,6 +2,7 @@
 #include <mm/fault.h>
 #include <exec/process.h>
 #include <exec/scheduler.h>
+#include <exec/signal.h>
 #include <kernel/traps.h>
 #include <kernel/panic.h>
 #include <lib/screen.h>
@@ -28,6 +29,6 @@ registers_t* trap_try_handle_page_fault(trap_page_fault_info_t info, registers_t
         "Segmentation fault! Trying to %s %p",
         info.fetch ? "fetch from" : info.write ? "write to" : "read from", info.addr
     );
-    thread_exit_status(11);
-    return scheduler_schedule(regs);
+    signal_fault_current(SIGSEGV, info.lazy_resolution_possible ? SEGV_MAPERR : SEGV_ACCERR, info.addr, regs);
+    return regs;
 }

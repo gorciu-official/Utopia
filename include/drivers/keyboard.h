@@ -22,6 +22,7 @@ extern void keyboard_handle_keypress(keyboard_pressed_key_t key);
 extern void keyboard_push_raw(uint8_t code);
 extern int keyboard_read(char* buffer, uint64_t size);
 extern bool keyboard_available(void);
+extern bool keyboard_readable(void);
 extern int keyboard_get_mode(void);
 extern bool keyboard_is_raw(void);
 extern bool keyboard_set_mode(int mode, uint32_t owner_pid);

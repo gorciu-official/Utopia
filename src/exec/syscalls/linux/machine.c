@@ -130,13 +130,20 @@ SYSCALL_DEFINE_LINUX(nanosleep) {
     if (req.tv_sec < 0 || req.tv_nsec < 0 || req.tv_nsec >= (int64_t)LINUX_NS_PER_SEC)
         return SCRC(-EINVAL);
 
-    scheduler_sleep_until(clock_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)req.tv_sec + (uint64_t)req.tv_nsec);
+    uint64_t deadline = clock_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)req.tv_sec + (uint64_t)req.tv_nsec;
+    bool completed = scheduler_sleep_until(deadline);
 
     struct linux_timespec rem = {0};
+    uint64_t now = clock_get_ns_time();
+    if (!completed && deadline > now) {
+        rem.tv_sec = (deadline - now) / LINUX_NS_PER_SEC;
+        rem.tv_nsec = (deadline - now) % LINUX_NS_PER_SEC;
+    }
+
     if (urem && copy_to_user(process, urem, &rem, sizeof(rem)) != 0)
         return SCRC(-EFAULT);
 
-    return SCRC(0);
+    return SCRC(completed ? 0 : -EINTR);
 }
 
 SYSCALL_DEFINE_LINUX(clock_nanosleep) {
@@ -181,9 +188,7 @@ SYSCALL_DEFINE_LINUX(clock_nanosleep) {
     else
         deadline = base + span;
 
-    scheduler_sleep_until(deadline);
-
-    return SCRC(0);
+    return SCRC(scheduler_sleep_until(deadline) ? 0 : -EINTR);
 }
 
 SYSCALL_DEFINE_LINUX(sysinfo) {

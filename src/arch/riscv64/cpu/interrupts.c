@@ -4,6 +4,8 @@
 #include <kernel/panic.h>
 #include <exec/scheduler.h>
 #include <exec/process.h>
+#include <exec/signal.h>
+#include <arch/signal.h>
 #include <mm/fault.h>
 
 #include "plic.h"
@@ -13,7 +15,7 @@
 
 extern void arch_interrupt_handler_asm(void);
 extern void timer_schedule_next(registers_t** regs);
-extern void syscall_handler(registers_t* regs);
+extern bool syscall_handler(registers_t* regs);
 
 void arch_init_interrupts() {
     asm volatile("csrw sscratch, zero");
@@ -51,6 +53,12 @@ static bool is_page_fault(uint64_t cause) {
         || cause == SCAUSE_STORE_PAGE_FAULT;
 }
 
+static bool is_signal_return_fault(const registers_t* regs, uint64_t cause) {
+    return cause == SCAUSE_INSTRUCTION_PAGE_FAULT
+        && !(regs->sstatus & SSTATUS_SPP)
+        && regs->stval == SIGNAL_RETURN_TRAMPOLINE;
+}
+
 static bool lazy_fault_resolved(registers_t* regs, uint64_t cause) {
     if (!is_page_fault(cause) || (regs->sstatus & SSTATUS_SPP)) return false;
 
@@ -65,8 +73,14 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
 
     if (!is_interrupt) {
         if (cause == 8) {
-            syscall_handler(regs);
-            regs->sepc += 4;
+            if (!syscall_handler(regs))
+                regs->sepc += 4;
+            return regs;
+        }
+
+        if (is_signal_return_fault(regs, cause)) {
+            if (!arch_signal_return(regs, process_get_current()))
+                signal_terminate_current(FAULT_SIGSEGV, true);
             return regs;
         }
 
@@ -78,8 +92,8 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
                 "Fatal signal %d at %p (scause=%d, stval=%p)\n",
                 sig, regs->sepc, (int)cause, regs->stval
             );
-            thread_exit_status(sig);
-            return scheduler_schedule(regs);
+            signal_fault_current(sig, SEGV_MAPERR, regs->stval, regs);
+            return regs;
         }
 
         panic("Unexpected CPU exception", regs);

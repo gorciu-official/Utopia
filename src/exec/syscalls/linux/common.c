@@ -2,10 +2,13 @@
 #include <config.h>
 
 #include <drivers/framebuffer.h>
+#include <drivers/keyboard.h>
+#include <drivers/clock.h>
 #include <fs/filesystem.h>
 #include <fs/console.h>
 
 #include <exec/process.h>
+#include <exec/pgroup.h>
 #include <exec/scheduler.h>
 #include <exec/loaders/elf.h>
 
@@ -43,26 +46,6 @@ static int copy_user_path(process_t* process, const char* upath, char* out) {
 
 static void fd_record_path(process_t* process, int fd, const char* resolved) {
     memcpy(process->fds[fd].path, resolved, strlen(resolved) + 1);
-}
-
-SYSCALL_DEFINE_LINUX(tgkill) {
-    uint64_t tgid = regs->arg1;
-    uint64_t tid = regs->arg2;
-    uint64_t signal = regs->arg3;
-
-    if (tgid != process->pid || tid != thread->id)
-        return SCRC(-ESRCH);
-
-    if (signal == 0)
-        return SCRC(0);
-
-    if (signal != SIGABRT)
-        return SCRC(-ENOSYS);
-
-    printf("abort.\n");
-    thread_exit_status(SIGABRT);
-
-    return SCRC(0);
 }
 
 SYSCALL_DEFINE_LINUX(lseek) {
@@ -112,6 +95,51 @@ SYSCALL_DEFINE_LINUX(lseek) {
     return SCRC(new_offset);
 }
 
+static bool select_fd_is_console(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+    return (!vnode && fd == 0) || vnode_is_console(vnode);
+}
+
+static bool select_fd_readable(process_t* process, int fd) {
+    vnode_t* vnode = process->fds[fd].vnode;
+
+    if (vnode && vnode->ops && vnode->ops->poll)
+        return (vnode->ops->poll(vnode, POLLIN) & (POLLIN | POLLHUP | POLLERR)) != 0;
+
+    if (select_fd_is_console(process, fd))
+        return keyboard_readable();
+
+    return true;
+}
+
+#define SELECT_POLL_SLICE_NS 10000000ULL // 10 ms
+
+static int select_scan(process_t* process, int nfds, uint64_t readfds, uint64_t writefds,
+                       uint64_t* ready_readfds, uint64_t* ready_writefds) {
+    int ready_count = 0;
+    *ready_readfds = 0;
+    *ready_writefds = 0;
+
+    for (int fd = 0; fd < nfds; fd++) {
+        uint64_t mask = 1ULL << fd;
+
+        if (!process->fds[fd].used)
+            continue;
+
+        if ((readfds & mask) && select_fd_readable(process, fd)) {
+            *ready_readfds |= mask;
+            ready_count++;
+        }
+
+        if (writefds & mask) {
+            *ready_writefds |= mask;
+            ready_count++;
+        }
+    }
+
+    return ready_count;
+}
+
 SYSCALL_DEFINE_LINUX(pselect6) {
     (void)thread;
 
@@ -126,11 +154,7 @@ SYSCALL_DEFINE_LINUX(pselect6) {
     void* readfds_ptr = (void*)regs->arg2;
     void* writefds_ptr = (void*)regs->arg3;
     void* exceptfds_ptr = (void*)regs->arg4;
-    uint64_t timeout_ptr = regs->arg5;
-    uint64_t sigmask_ptr = regs->arg6;
-
-    (void)timeout_ptr;
-    (void)sigmask_ptr;
+    const void* timeout_ptr = (const void*)regs->arg5;
 
     uint64_t readfds = 0;
     uint64_t writefds = 0;
@@ -141,27 +165,40 @@ SYSCALL_DEFINE_LINUX(pselect6) {
     if (writefds_ptr && copy_from_user(process, &writefds, writefds_ptr, sizeof(writefds)) != 0)
         return SCRC(-EFAULT);
 
-    uint64_t ready_readfds = 0;
-    uint64_t ready_writefds = 0;
-    uint64_t ready_exceptfds = 0;
+    bool infinite = timeout_ptr == NULL;
+    uint64_t deadline = 0;
 
-    int ready_count = 0;
+    if (!infinite) {
+        struct linux_timespec tmo;
+        if (copy_from_user(process, &tmo, timeout_ptr, sizeof(tmo)) != 0)
+            return SCRC(-EFAULT);
 
-    for (int fd = 0; fd < nfds; fd++) {
-        uint64_t mask = 1ULL << fd;
+        if (tmo.tv_sec < 0 || tmo.tv_nsec < 0 || tmo.tv_nsec >= (int64_t)LINUX_NS_PER_SEC)
+            return SCRC(-EINVAL);
 
-        if (process->fds[fd].used) {
-            if (readfds & mask) {
-                ready_readfds |= mask;
-                ready_count++;
-            }
-
-            if (writefds & mask) {
-                ready_writefds |= mask;
-                ready_count++;
-            }
-        }
+        deadline = clock_get_ns_time() + LINUX_NS_PER_SEC * (uint64_t)tmo.tv_sec + (uint64_t)tmo.tv_nsec;
     }
+
+    uint64_t ready_readfds, ready_writefds;
+    int ready_count = select_scan(process, nfds, readfds, writefds, &ready_readfds, &ready_writefds);
+
+    // nothing is ready: sleep in short slices until something is or the timeout runs out
+    while (ready_count == 0) {
+        uint64_t now = clock_get_ns_time();
+        if (!infinite && now >= deadline)
+            break;
+
+        uint64_t wake = now + SELECT_POLL_SLICE_NS;
+        if (!infinite && wake > deadline)
+            wake = deadline;
+
+        if (!scheduler_sleep_until(wake))
+            return SCRC(-EINTR);
+
+        ready_count = select_scan(process, nfds, readfds, writefds, &ready_readfds, &ready_writefds);
+    }
+
+    uint64_t ready_exceptfds = 0;
 
     if (readfds_ptr && copy_to_user(process, readfds_ptr, &ready_readfds, sizeof(ready_readfds)) != 0)
         return SCRC(-EFAULT);
@@ -705,65 +742,31 @@ SYSCALL_DEFINE_LINUX(getrandom) {
 SYSCALL_DEFINE_LINUX(getpgid) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
-
-    uint64_t pid = regs->arg1;
-    return SCRC(pid == 0 ? process->pid : pid);
+    return SCRC(process_group_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(getpgrp) {
     (void)thread; (void)regs;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
+    return SCRC(process->pgid);
 }
 
 SYSCALL_DEFINE_LINUX(getsid) {
-    (void)thread; (void)regs;
+    (void)thread;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
+    return SCRC(process_session_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(setpgid) {
-    (void)thread; (void)process; (void)regs;
-    return SCRC(0);
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+    return SCRC(process_group_set(process, (int)regs->arg1, (int)regs->arg2));
 }
 
 SYSCALL_DEFINE_LINUX(setsid) {
     (void)thread; (void)regs;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process->pid);
-}
-
-SYSCALL_DEFINE_LINUX(rt_sigprocmask) {
-    (void)thread;
-    if (!process) return SCRC(-EINVAL);
-
-    void* oldset = (void*)regs->arg3;
-    size_t size = (size_t)regs->arg4;
-
-    if (size > 128)
-        return SCRC(-EINVAL);
-    if (oldset && size) {
-        uint8_t zero[128] = {0};
-        if (copy_to_user(process, oldset, zero, size) != 0)
-            return SCRC(-EFAULT);
-    }
-
-    return SCRC(0);
-}
-
-SYSCALL_DEFINE_LINUX(rt_sigaction) {
-    (void)thread;
-    if (!process) return SCRC(-EINVAL);
-
-    void* oldact = (void*)regs->arg3;
-
-    if (oldact) {
-        uint8_t zero[24] = {0};
-        if (copy_to_user(process, oldact, zero, sizeof(zero)) != 0)
-            return SCRC(-EFAULT);
-    }
-
-    return SCRC(0);
+    return SCRC(process_session_create(process));
 }
 
 SYSCALL_DEFINE_LINUX(reboot) {
@@ -809,6 +812,15 @@ extern SYSCALL_DEFINE_LINUX(execve);
 extern SYSCALL_DEFINE_LINUX(wait4);
 extern SYSCALL_DEFINE_LINUX(waitid);
 extern SYSCALL_DEFINE_LINUX(pause);
+extern SYSCALL_DEFINE_LINUX(kill);
+extern SYSCALL_DEFINE_LINUX(tkill);
+extern SYSCALL_DEFINE_LINUX(tgkill);
+extern SYSCALL_DEFINE_LINUX(rt_sigaction);
+extern SYSCALL_DEFINE_LINUX(rt_sigprocmask);
+extern SYSCALL_DEFINE_LINUX(rt_sigpending);
+extern SYSCALL_DEFINE_LINUX(rt_sigreturn);
+extern SYSCALL_DEFINE_LINUX(rt_sigsuspend);
+extern SYSCALL_DEFINE_LINUX(sigaltstack);
 
 extern SYSCALL_DEFINE_LINUX(gettid);
 extern SYSCALL_DEFINE_LINUX(getpid);
@@ -879,6 +891,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [22]  = syscall_linux_pipe,
     [34]  = syscall_linux_pause,
     [39]  = syscall_linux_getpid,
+    [62]  = syscall_linux_kill,
     [56]  = syscall_linux_clone,
     [57]  = syscall_linux_fork,
     [58]  = syscall_linux_vfork,
@@ -899,6 +912,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [112] = syscall_linux_setsid,
     [121] = syscall_linux_getpgid,
     [124] = syscall_linux_getsid,
+    [15]  = syscall_linux_rt_sigreturn,
+    [127] = syscall_linux_rt_sigpending,
+    [130] = syscall_linux_rt_sigsuspend,
+    [131] = syscall_linux_sigaltstack,
     [102] = syscall_linux_stub_unimplemented, // that is indeed correct. let me explain.
                                               // this returns 0 and 0 means root
     [107] = syscall_linux_stub_unimplemented,
@@ -909,6 +926,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [169] = syscall_linux_reboot,
     [170] = syscall_linux_sethostname,
     [186] = syscall_linux_gettid,
+    [200] = syscall_linux_tkill,
     [202] = syscall_linux_stub_unimplemented,
     [217] = syscall_linux_getdents64,
     [218] = syscall_linux_set_tid_address,
@@ -1008,9 +1026,15 @@ static const syscall_fn_t syscall_linux_table[] = {
     [155] = syscall_linux_getpgid,
     [156] = syscall_linux_getsid,
     [157] = syscall_linux_setsid,
+    [129] = syscall_linux_kill,
+    [130] = syscall_linux_tkill,
     [131] = syscall_linux_tgkill,
+    [132] = syscall_linux_sigaltstack,
+    [133] = syscall_linux_rt_sigsuspend,
     [134] = syscall_linux_rt_sigaction,
     [135] = syscall_linux_rt_sigprocmask,
+    [136] = syscall_linux_rt_sigpending,
+    [139] = syscall_linux_rt_sigreturn,
     [142] = syscall_linux_reboot,
     [160] = syscall_linux_uname,
     [161] = syscall_linux_sethostname,

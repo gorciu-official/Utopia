@@ -16,7 +16,7 @@
 #include <arch/x86_64/msr.h>
 #endif
 
-static spinlock_t process_lock;
+spinlock_t process_lock;
 static process_t* process_list_head = NULL;
 static uint32_t next_pid = 1;
 
@@ -37,6 +37,36 @@ static void fill_info(const process_t* proc, process_info_t* out) {
     int i = 0;
     for (; i < (int)sizeof(out->name) - 1 && proc->name[i]; i++) out->name[i] = proc->name[i];
     out->name[i] = '\0';
+}
+
+process_t* process_get_locked(uint32_t pid) {
+    for (process_t* p = process_list_head; p; p = p->next)
+        if (p->pid == pid) return p;
+
+    return NULL;
+}
+
+process_t* process_first_locked(void) {
+    return process_list_head;
+}
+
+process_t* process_get_by_tid_locked(uint32_t tid) {
+    for (process_t* p = process_list_head; p; p = p->next)
+        if (p->main_thread && p->main_thread->id == tid) return p;
+
+    return NULL;
+}
+
+process_t* process_get(uint32_t pid) {
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    process_t* p = process_get_locked(pid);
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+
+    return p;
 }
 
 bool process_get_info(uint32_t pid, process_info_t* out) {
@@ -106,10 +136,14 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
     }
 
     memset(proc, 0, sizeof(process_t));
+    unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     proc->pid = next_pid++;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
     proc->ppid = 0;
+    proc->pgid = proc->pid;
+    proc->sid = proc->pid;
     strcpy(proc->name, name);
     proc->page_table = pt;
 
@@ -238,6 +272,7 @@ void process_terminate(process_t* proc) {
 
     if (parent) {
         proc->zombie = true;
+        signal_child_exited(parent, proc);
         scheduler_wake_all(&parent->child_wq);
         spinlock_release(&process_lock);
         arch_restore_interrupts(irq);
@@ -362,10 +397,14 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     if (user_sp < stack_lo || user_sp > USER_STACK_TOP) copy_from = stack_lo; // odd rsp: be safe, copy all
     memcpy((uint8_t*)block + (copy_from - stack_lo), (void*)copy_from, USER_STACK_TOP - copy_from);
 
+    unsigned long pid_irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     child->pid = next_pid++;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(pid_irq);
     child->ppid = parent->pid;
+    child->pgid = parent->pgid;
+    child->sid = parent->sid;
     memcpy(child->name, parent->name, sizeof(child->name));
     child->brk_start     = parent->brk_start;
     child->brk_current   = parent->brk_current;
@@ -376,6 +415,7 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
         fd_entry_ref(&child->fds[i]);
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
+    signal_state_fork(&child->signals, &parent->signals);
 
     uint64_t fs_base = parent_thread->fs_base;
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
@@ -436,6 +476,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     thread_stack_release(old_stack);
 
     process_close_cloexec_fds(proc);
+    signal_state_exec(&proc->signals);
 
     proc->owned_pages = prepared->pages;
     thread->stacks.main = prepared->stack;

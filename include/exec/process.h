@@ -2,6 +2,8 @@
 
 #include <types.h>
 #include <exec/scheduler.h>
+#include <exec/signal.h>
+#include <lib/spinlock.h>
 #include <mm/vmm.h>
 #include <mm/vma.h>
 
@@ -24,6 +26,8 @@ typedef struct file_desc {
 typedef struct process {
     uint32_t pid;
     uint32_t ppid;
+    uint32_t pgid;
+    uint32_t sid;
     char name[32];
     uint64_t* page_table;
     uint64_t brk_start;
@@ -43,6 +47,9 @@ typedef struct process {
     uint32_t     main_tid;
     wait_queue_t child_wq;
     wait_queue_t signal_wq;
+
+    signal_state_t signals;
+    int exit_signal;
 } process_t;
 
 typedef struct process_info {
@@ -55,23 +62,29 @@ typedef struct process_info {
 
 void process_init(void);
 
-bool process_get_info(uint32_t pid, process_info_t* out);
-int process_list_pids(uint32_t* out, int max);
-int process_list_fds(uint32_t pid, int* out, int max);
+extern bool process_get_info(uint32_t pid, process_info_t* out);
+extern spinlock_t process_lock;
 
-void fd_entry_ref(file_desc_t* fd);
-void fd_entry_release(file_desc_t* fd);
-void process_close_cloexec_fds(process_t* proc);
+extern process_t* process_get(uint32_t pid);
+extern process_t* process_get_locked(uint32_t pid);
+extern process_t* process_get_by_tid_locked(uint32_t tid);
+extern process_t* process_first_locked(void);
+extern int process_list_pids(uint32_t* out, int max);
+extern int process_list_fds(uint32_t pid, int* out, int max);
 
-process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack);
-void process_terminate(process_t* proc);
+extern void fd_entry_ref(file_desc_t* fd);
+extern void fd_entry_release(file_desc_t* fd);
+extern void process_close_cloexec_fds(process_t* proc);
 
-int process_wait_child(process_t* parent, int pid, int* status_out);
-int process_wait_child_ex(process_t* parent, int pid, int* status_out, uint32_t* pid_out, bool reap);
-process_t* process_get_current(void);
+extern process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t arg, int ring, thread_stack_t* stack);
+extern void process_terminate(process_t* proc);
 
-int process_resolve_at(process_t* proc, int dirfd, const char* path, char* out);
-int process_chdir(process_t* proc, const char* resolved_path);
+extern int process_wait_child(process_t* parent, int pid, int* status_out);
+extern int process_wait_child_ex(process_t* parent, int pid, int* status_out, uint32_t* pid_out, bool reap);
+extern process_t* process_get_current(void);
+
+extern int process_resolve_at(process_t* proc, int dirfd, const char* path, char* out);
+extern int process_chdir(process_t* proc, const char* resolved_path);
 
 struct registers;
 struct elf_prepared;

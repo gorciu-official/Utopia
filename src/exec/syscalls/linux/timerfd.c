@@ -2,6 +2,7 @@
 
 #include <arch/common.h>
 #include <exec/scheduler.h>
+#include <exec/signal.h>
 #include <fs/filesystem.h>
 #include <lib/spinlock.h>
 #include <lib/string.h>
@@ -134,7 +135,7 @@ static int timerfd_read(vnode_t* node, void* buffer, uint64_t size, uint64_t off
         timerfd_unlock(tfd, irq);
 
         if (nonblock) return -EAGAIN;
-        scheduler_sleep_until(wake);
+        if (!scheduler_sleep_until(wake)) return SIGERR_RESTART;
     }
 }
 

@@ -2,6 +2,8 @@
 #include <config.h>
 
 #include <arch/common.h>
+#include <exec/process.h>
+#include <exec/signal.h>
 #include <exec/scheduler.h>
 #include <fs/filesystem.h>
 #include <fs/pipe.h>
@@ -12,6 +14,7 @@
 #define PIPE_EAGAIN 11
 #define PIPE_ENOMEM 12
 #define PIPE_EPIPE  32
+#define PIPE_ERESTART 512
 
 #define PIPE_POLLIN  0x001
 #define PIPE_POLLOUT 0x004
@@ -54,6 +57,14 @@ bool pipe_get_nonblock(const vnode_t* node) {
 
 void pipe_set_nonblock(vnode_t* node, bool nonblock) {
     if (vnode_is_pipe(node)) end_of(node)->nonblock = nonblock;
+}
+
+static void raise_sigpipe(void) {
+    process_t* current = process_get_current();
+    sig_info_t info = { .code = SI_KERNEL };
+
+    if (current)
+        signal_send(current, SIGPIPE, &info);
 }
 
 static inline unsigned long pipe_lock(pipe_t* p) {
@@ -167,7 +178,8 @@ static int pipe_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset
         if (eof) return 0;
         if (e->nonblock) return -PIPE_EAGAIN;
 
-        scheduler_wait(&p->wq, seq);
+        if (!scheduler_wait_interruptible(&p->wq, seq))
+            return -PIPE_ERESTART;
     }
 }
 
@@ -192,6 +204,7 @@ static int pipe_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t
 
         if (p->readers == 0) {
             pipe_unlock(p, irq);
+            raise_sigpipe();
             return done ? 0 : -PIPE_EPIPE;
         }
 
@@ -217,7 +230,8 @@ static int pipe_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t
 
         if (e->nonblock) return done ? 0 : -PIPE_EAGAIN;
 
-        scheduler_wait(&p->wq, seq);
+        if (!scheduler_wait_interruptible(&p->wq, seq))
+            return done ? 0 : -PIPE_ERESTART;
     }
 
     return 0;

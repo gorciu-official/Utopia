@@ -5,6 +5,8 @@
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
+#include <exec/signal.h> // for linux signal numbers definitions
+
 #define USER_VA_LIMIT (1ULL << USER_VA_BITS)
 
 typedef struct {
@@ -72,23 +74,6 @@ struct stat {
     int64_t  __unused[3];
 }__attribute__((packed));
 #endif
-
-struct termios {
-    uint32_t c_iflag;
-    uint32_t c_oflag;
-    uint32_t c_cflag;
-    uint32_t c_lflag;
-    uint8_t c_cc[20];
-
-    union {
-        uint32_t __ispeed;
-        uint32_t c_ispeed;
-    };
-    union {
-        uint32_t __ospeed;
-        uint32_t c_ospeed;
-    };
-} __attribute__((packed));
 
 struct linux_dirent64 {
     uint64_t        d_ino;
@@ -210,12 +195,6 @@ struct winsize {
 #define KDGETMODE  0x4B3B
 #define KD_TEXT     0
 #define KD_GRAPHICS 1
-
-#define TERMIOS_ECHO	0000010
-
-#define SIGABRT 6
-#define SIGSEGV 11
-#define SIGCHLD 17
 
 #define WNOHANG    0x00000001
 #define WUNTRACED  0x00000002

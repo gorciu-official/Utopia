@@ -286,7 +286,8 @@ SYSCALL_DEFINE_LINUX(wait4) {
         }
         if (options & WNOHANG) return SCRC(0);
 
-        scheduler_wait(&process->child_wq, seq);
+        if (!scheduler_wait_interruptible(&process->child_wq, seq))
+            return SCRC(SIGERR_RESTART);
     }
 }
 
@@ -361,21 +362,9 @@ SYSCALL_DEFINE_LINUX(waitid) {
             return SCRC(0);
         }
 
-        scheduler_wait(&process->child_wq, seq);
+        if (!scheduler_wait_interruptible(&process->child_wq, seq))
+            return SCRC(SIGERR_RESTART);
     }
-}
-
-SYSCALL_DEFINE_LINUX(pause) {
-    (void)regs; (void)thread;
-    if (!process) return SCRC(-EINVAL);
-
-    // there is no signal delivery yet, so this sleeps until something
-    // wakes signal_wq (which is what a future signal path should do)
-    uint64_t seq = wait_queue_snapshot(&process->signal_wq);
-    while (wait_queue_snapshot(&process->signal_wq) == seq)
-        scheduler_wait(&process->signal_wq, seq);
-
-    return SCRC(-EINTR);
 }
 
 SYSCALL_DEFINE_LINUX(gettid) {

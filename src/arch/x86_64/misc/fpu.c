@@ -37,6 +37,32 @@ void arch_fpu_save(void* state) {
         __asm__ volatile("fxsave64 (%0)" :: "r"(state) : "memory");
 }
 
+#define XSAVE_HEADER_OFFSET 512
+#define XSAVE_HEADER_SIZE   64
+#define MXCSR_RESERVED      0xFFFF0000U
+
+static uint64_t read_xcr0(void) {
+    uint32_t lo, hi;
+    __asm__ volatile("xgetbv" : "=a"(lo), "=d"(hi) : "c"(0));
+    return ((uint64_t)hi << 32) | lo;
+}
+
+static bool xsave_header_valid(const uint8_t* state) {
+    const uint64_t* header = (const uint64_t*)(state + XSAVE_HEADER_OFFSET);
+
+    if (header[0] & ~read_xcr0()) return false;
+    for (size_t i = 1; i < XSAVE_HEADER_SIZE / sizeof(uint64_t); i++)
+        if (header[i]) return false;
+    return true;
+}
+
+bool arch_fpu_state_valid(const void* state) {
+    const uint8_t* bytes = state;
+
+    if (*(const uint32_t*)(bytes + MXCSR_OFFSET) & MXCSR_RESERVED) return false;
+    return !xsave_enabled() || xsave_header_valid(bytes);
+}
+
 void arch_fpu_restore(const void* state) {
     if (xsave_enabled())
         __asm__ volatile("xrstor64 (%0)" :: "r"(state), "a"(~0U), "d"(~0U) : "memory");

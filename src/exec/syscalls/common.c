@@ -3,6 +3,8 @@
 #include <exec/process.h>
 #include <lib/screen.h>
 #include <arch/common.h>
+#include <arch/signal.h>
+#include <exec/signal.h>
 
 #include "common.h"
 
@@ -23,7 +25,46 @@ static inline syscall_abi_t get_process_abi(process_t* proc) {
     }
 }
 
-void syscall_handler(registers_t* regs) {
+static bool process_can_restart(const process_t* process) {
+    return process->syscall_conv == 1;
+}
+
+static void restart_syscall(registers_t* regs, const syscall_regs_t* sregs) {
+    arch_syscall_restart(regs, sregs->syscall_no, sregs->arg1);
+}
+
+static uint64_t demote_restart(const syscall_abi_t* abi, process_t* process, registers_t* regs, uint64_t retval) {
+    if ((int64_t)retval != SIGERR_RESTART || process_can_restart(process))
+        return retval;
+
+    abi->set_ret_value(SIGERR_INTR, regs);
+    return (uint64_t)SIGERR_INTR;
+}
+
+static bool deliver_after_syscall(
+    const syscall_abi_t* abi, process_t* process, registers_t* regs,
+    const syscall_regs_t* sregs, uint64_t retval
+) {
+    bool interrupted = (int64_t)demote_restart(abi, process, regs, retval) == SIGERR_RESTART;
+    sig_delivery_t delivery;
+
+    if (!signal_next_delivery(&delivery)) {
+        if (interrupted) restart_syscall(regs, sregs);
+        return interrupted;
+    }
+
+    if (interrupted && (delivery.action.flags & SA_RESTART))
+        restart_syscall(regs, sregs);
+    else if (interrupted)
+        abi->set_ret_value(SIGERR_INTR, regs);
+
+    if (!interrupted || !(delivery.action.flags & SA_RESTART))
+        arch_syscall_advance(regs);
+
+    return signal_enter_handler(regs, &delivery);
+}
+
+bool syscall_handler(registers_t* regs) {
     thread_t* current_thread       = scheduler_get_current_thread();
     process_t* current_process     = current_thread->process;
     syscall_abi_t current_abi      = get_process_abi(current_process);
@@ -56,6 +97,8 @@ void syscall_handler(registers_t* regs) {
         (*current_abi.table)[syscall_num]
     ) {
         syscall_result_t res = (*current_abi.table)[syscall_num](&sregs, current_process, current_thread);
+        if (res.type == SYSCALL_RESULT_TYPE_FRAME_REPLACED)
+            return true;
         retval = res.code;
     } else {
         dprintk("Syscall", "Called non-existing syscall %d", sregs.syscall_no);
@@ -65,4 +108,6 @@ void syscall_handler(registers_t* regs) {
     current_abi.set_ret_value(retval, regs);
 
     dprintk("Syscall", "Return value %p (decimal %d)", retval, (int64_t)retval);
+
+    return deliver_after_syscall(&current_abi, current_process, regs, &sregs, retval);
 }

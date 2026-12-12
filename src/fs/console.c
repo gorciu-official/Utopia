@@ -13,7 +13,7 @@ static int console_read(vnode_t* node, void* buffer, uint64_t size, uint64_t off
 
     int n = keyboard_read((char*)buffer, size);
     *bytes_read = n > 0 ? (uint64_t)n : 0;
-    return 0;
+    return n < 0 ? n : 0;
 }
 
 static int console_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t offset, uint64_t* bytes_written) {

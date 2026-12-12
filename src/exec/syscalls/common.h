@@ -13,7 +13,8 @@ typedef struct {
 
 typedef enum {
     SYSCALL_RESULT_TYPE_CODE,
-    SYSCALL_RESULT_TYPE_SCHED_NEW_THREAD
+    SYSCALL_RESULT_TYPE_SCHED_NEW_THREAD,
+    SYSCALL_RESULT_TYPE_FRAME_REPLACED
 } syscall_result_type_t;
 
 typedef struct {
@@ -58,3 +59,6 @@ typedef struct {
 
 #define SCRC(pcode) \
     ((syscall_result_t){ .type = SYSCALL_RESULT_TYPE_CODE, .code = pcode })
+
+#define SCRC_FRAME_REPLACED() \
+    ((syscall_result_t){ .type = SYSCALL_RESULT_TYPE_FRAME_REPLACED, .code = 0 })

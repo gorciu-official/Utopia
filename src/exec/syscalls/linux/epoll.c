@@ -231,7 +231,10 @@ SYSCALL_DEFINE_LINUX(epoll_pwait) {
 
         uint64_t wake = now + EPOLL_POLL_INTERVAL_NS;
         if (timeout_ms > 0 && wake > deadline) wake = deadline;
-        scheduler_sleep_until(wake);
+        if (!scheduler_sleep_until(wake)) {
+            count = -EINTR;
+            break;
+        }
     }
 
     if (count > 0 && copy_to_user(process, uevents, ready, (size_t)count * sizeof(ready[0])) != 0)
