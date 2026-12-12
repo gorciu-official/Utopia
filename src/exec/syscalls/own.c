@@ -305,6 +305,18 @@ static syscall_regs_t syscall_own_to_sregs(registers_t* regs) {
 static void syscall_own_set_return_val(int64_t val, registers_t* regs) {
     regs->x[10] = (uint64_t)val;
 }
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+static syscall_regs_t syscall_own_to_sregs(registers_t* regs) {
+    return (syscall_regs_t){
+        .syscall_no = regs->x[0],
+        .arg1 = regs->x[1], .arg2 = regs->x[2], .arg3 = regs->x[3],
+        .arg4 = regs->x[4], .arg5 = regs->x[5], .arg6 = regs->x[6]
+    };
+}
+
+static void syscall_own_set_return_val(int64_t val, registers_t* regs) {
+    regs->x[0] = (uint64_t)val;
+}
 #endif
 
 SYSCALL_ABI_DEFINE(own, syscall_own_table, syscall_own_to_sregs, syscall_own_set_return_val, -1)
