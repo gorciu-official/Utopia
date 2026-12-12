@@ -84,7 +84,7 @@ void boot_ap(uint8_t target_apic_id) {
     }
 }
 
-void boot_all_aps(uint8_t* core_apic_ids, int count) {
+void arch_x86_64_boot_all_aps(uint8_t* core_apic_ids, int count) {
     uint32_t bsp_apic_id = current_processor_id();
 
     printk(KMT_LOG, "SMP", "Starting all application processors (total: %d)", count - 1);

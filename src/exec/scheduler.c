@@ -1,3 +1,4 @@
+#include <constants.h>
 #include <arch/memory.h>
 #include <arch/common.h>
 #include <exec/scheduler.h>
@@ -46,6 +47,10 @@ static inline uintptr_t read_page_table_root(void) {
     uint64_t satp;
     __asm__ volatile("csrr %0, satp" : "=r"(satp));
     return (uintptr_t)((satp & ((1ULL << 44) - 1)) << 12);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    uint64_t ttbr1;
+    __asm__ volatile("mrs %0, ttbr1_el1" : "=r"(ttbr1));
+    return (uintptr_t)(ttbr1 & 0x0000FFFFFFFFF000ULL);
 #endif
 }
 
@@ -328,11 +333,14 @@ registers_t* scheduler_schedule(registers_t* regs) {
     if (__atomic_load_n(&sleep_wq.head, __ATOMIC_ACQUIRE))
         scheduler_wake_all(&sleep_wq);
 
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+    #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     bool interrupted_kernel = (regs->cs & 3) == 0;
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     bool interrupted_kernel = (regs->sstatus & (1UL << 8)) != 0; /* SPP */
-#endif
+    #elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    bool interrupted_kernel = ((regs->spsr_el1 >> 2) & 0x3U) != 0U; /* EL > 0 (EL1) */
+    #endif
+
     if (interrupted_kernel && curr->process != NULL && curr->state != THREAD_STATE_BLOCKED)
         return regs;
 
@@ -418,7 +426,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
     sched_unlock(flags);
 
     if (cr3 && (force || cr3 != active_cr3[cpu_id])) {
-        write_cr3(cr3);
+        arch_set_page_table_root(cr3);
         active_cr3[cpu_id] = cr3;
     }
 
@@ -451,7 +459,7 @@ void thread_exit_status(int status) {
         }
 
         if (boot_cr3[cpu_id]) {
-            write_cr3(boot_cr3[cpu_id]);
+            arch_set_page_table_root(boot_cr3[cpu_id]);
             active_cr3[cpu_id] = boot_cr3[cpu_id];
         }
 
@@ -500,6 +508,34 @@ void scheduler_wait(wait_queue_t* wq, uint64_t seq) {
     curr->state      = THREAD_STATE_BLOCKED;
 
     arch_invi(0x41);
+
+    if (curr->state == THREAD_STATE_BLOCKED) {
+        curr->waiting_on = NULL;
+        curr->state = THREAD_STATE_RUNNING;
+    }
+    arch_restore_interrupts(flags);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    unsigned long flags = arch_save_interrupts();
+
+    if (__atomic_load_n(&wq->seq, __ATOMIC_ACQUIRE) != seq) {
+        arch_restore_interrupts(flags);
+        return;
+    }
+
+    uint32_t cpu_id = current_processor_id();
+    thread_t* curr = current_threads[cpu_id];
+
+    if (!curr || curr == idle_threads[cpu_id]) {
+        __asm__ volatile("msr daifclr, #2; wfi; msr daifset, #2" ::: "memory");
+        arch_restore_interrupts(flags);
+        return;
+    }
+
+    curr->waiting_on = wq;
+    curr->wait_seq   = seq;
+    curr->state      = THREAD_STATE_BLOCKED;
+
+    arch_wfi();
 
     if (curr->state == THREAD_STATE_BLOCKED) {
         curr->waiting_on = NULL;

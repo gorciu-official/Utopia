@@ -16,6 +16,9 @@ ifeq ($(ARCH),x86_64)
 else ifeq ($(ARCH),riscv64)
     AS := $(CC)
     RUST_TARGET := riscv64gc-unknown-none-elf
+else ifeq ($(ARCH),aarch64)
+    AS := $(CC)
+    RUST_TARGET := aarch64-unknown-none
 endif
 
 ifeq ($(ARCH),x86_64)
@@ -73,10 +76,13 @@ ifeq ($(ARCH),riscv64)
     CFLAGS += -march=rv64gc_zihintpause -mabi=lp64d -DARCHITECTURE=2
     ASFLAGS += -march=rv64gc_zihintpause -c
     LDFLAGS += -m elf64lriscv
-endif
-
-ifeq ($(ARCH),riscv64)
     C_TARGET ?= riscv64-unknown-elf
+endif
+ifeq ($(ARCH),aarch64)
+    CFLAGS += -march=armv8-a -DARCHITECTURE=3 -Wno-error
+    ASFLAGS += -march=armv8-a -c
+    LDFLAGS += -m aarch64elf
+    C_TARGET ?= aarch64-unknown-elf
 endif
 
 ifneq ($(C_TARGET),)

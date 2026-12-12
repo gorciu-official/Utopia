@@ -24,18 +24,22 @@ static volatile struct limine_executable_address_request exec_addr_request = {
 };
 
 void vmm_init(void) {
-#if BOOTLOADER == BOOTLOADER_CODE_LIMINE
-    uint64_t root_phys;
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-    asm volatile("mov %%cr3, %0" : "=r"(root_phys));
-    root_phys &= 0x000FFFFFFFFFF000ULL;
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-    uint64_t satp;
-    asm volatile("csrr %0, satp" : "=r"(satp));
-    root_phys = (satp & 0x00000FFFFFFFFFFFULL) << 12;
-#endif
-    page_table_l4 = (uint64_t*)phys_to_virt(root_phys);
-#endif
+    #if BOOTLOADER == BOOTLOADER_CODE_LIMINE
+        uint64_t root_phys;
+        #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+            asm volatile("mov %%cr3, %0" : "=r"(root_phys));
+            root_phys &= 0x000FFFFFFFFFF000ULL;
+        #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+            uint64_t satp;
+            asm volatile("csrr %0, satp" : "=r"(satp));
+            root_phys = (satp & 0x00000FFFFFFFFFFFULL) << 12;
+        #elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+            uint64_t ttbr1;
+            asm volatile("mrs %0, ttbr1_el1" : "=r"(ttbr1));
+            root_phys = ttbr1 & 0x0000FFFFFFFFF000ULL;
+        #endif
+        page_table_l4 = (uint64_t*)phys_to_virt(root_phys);
+    #endif
 }
 
 uint64_t* pt_pool_alloc(void) {

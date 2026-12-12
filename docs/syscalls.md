@@ -16,7 +16,9 @@ The common syscall handler translates the architecture-dependent registers into
 ## Register ABI
 
 For the reasoning behind choosing those registers, you may want to read the
-[old document describing this ABI](./outdated/syscalls.md).
+[old document describing this ABI](./outdated/syscalls.md). It does not include the 
+reasoning for other architectures than `x86_64` and `riscv64` as they were added 
+to the kernel later.
 
 ### x86_64
 
@@ -26,7 +28,12 @@ For the reasoning behind choosing those registers, you may want to read the
 ### RISC-V 64
 
 **Syscall number and return value** in `a0`.
-**Arguments** in `a1`, `a2`, `a3`, `a4`, `a5`, `a7`.
+**Arguments** in `a1`-`a5`, `a7`.
+
+### AArch64 (ARM64)
+
+**Syscall number and return value** in `x0`.
+**Arguments** in `x1`-`x6`.
 
 ## Syscalls
 

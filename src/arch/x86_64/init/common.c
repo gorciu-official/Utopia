@@ -50,12 +50,12 @@ static void hypervisor_detect() {
 }
 
 void arch_early_init() {
-    enable_simd_extensions();
-    gdt_init();
-    pic_remap(0x20, 0x28);
-    idt_init();
-    enable_umip();
-    init_syscall();
+    arch_x86_64_enable_simd_extensions();
+    arch_x86_64_gdt_init();
+    arch_x86_64_pic_remap(0x20, 0x28);
+    arch_x86_64_idt_init();
+    arch_x86_64_enable_umip();
+    arch_x86_64_init_syscall();
     lapic_mark_cpu_online();
 }
 
@@ -75,16 +75,16 @@ void arch_boot_aps() {
         // signlethreaded system, continue without doing anything
         return;
 
-    return boot_all_aps(ids, count);
+    return arch_x86_64_boot_all_aps(ids, count);
 }
 #endif
 
 void arch_ap_init() {
-    enable_simd_extensions();
-    gdt_init();
-    idt_init();
-    enable_umip();
-    init_syscall();
+    arch_x86_64_enable_simd_extensions();
+    arch_x86_64_gdt_init();
+    arch_x86_64_idt_init();
+    arch_x86_64_enable_umip();
+    arch_x86_64_init_syscall();
     lapic_mark_cpu_online();
     clock_init_cpu();
 }
