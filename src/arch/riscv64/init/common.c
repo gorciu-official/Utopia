@@ -50,7 +50,7 @@ void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
 }
 
 void arch_ap_init() {
-    riscv64_early_cpu_setup();
+    arch_incredibly_early_setup();
     arch_init_interrupts();
     clock_init_cpu();
 }
