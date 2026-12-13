@@ -45,9 +45,6 @@ void kmain(common_boot_structure_t* cbs) {
 
     printk(KMT_LOG, "Core", "Kernel command line: %s", cbs->cmdline ?: "(none)");
 
-    if (!cbs->base_revision_supported)
-        printk(KMT_WARNING, "Core", "Unsupported bootloader protocol revision %d; misbehavior may occur.", (unsigned long)cbs->base_revision);
-
     if (cbs->modules.font_addr != NULL) {
         framebuffer_switch_font((psf1_header_t*)cbs->modules.font_addr, cbs->modules.font_size);
     }
@@ -86,6 +83,9 @@ void kmain(common_boot_structure_t* cbs) {
         if (init_abi_type_str != NULL) {
             if (strcmp(init_abi_type_str, "linux") == 0) {
                 init_abi_type = 1;
+            } else if (strcmp(init_abi_type_str, "native")) {
+                printk(KMT_WARNING, "Core", "Useless usage of `init-abi`: `native` is already selected");
+                init_abi_type = 0;
             } else {
                 printk(KMT_ERROR, "Core", "While parsing command line: unknown init ABI type: %s", init_abi_type_str);
             }

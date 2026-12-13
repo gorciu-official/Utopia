@@ -21,6 +21,4 @@ typedef struct {
     } framebuffer;
     void* plain_mbd;
     char* cmdline;
-    uint64_t base_revision;
-    bool     base_revision_supported;
 } common_boot_structure_t;

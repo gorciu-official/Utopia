@@ -12,7 +12,7 @@ clock_device_t* arch_clock_devices_list[] = {};
 size_t arch_clock_devices_count = countof(arch_clock_devices_list);
 
 // a hacky way to do setup lol
-void aarch64_early_cpu_setup(void) {
+void arch_incredibly_early_setup(void) {
     uint64_t cpacr;
     asm volatile("mrs %0, cpacr_el1" : "=r"(cpacr));
     cpacr |= (3ULL << 20);

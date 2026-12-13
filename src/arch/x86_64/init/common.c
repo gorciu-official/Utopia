@@ -9,6 +9,9 @@
 #include <arch/x86_64/common.h>
 #include <arch/x86_64/clock.h>
 
+void arch_incredibly_early_setup(void) {
+}
+
 static const char* hypervisor_name() {
     uint32_t a, b, c, d;
     __cpuid(0x40000000, a, b, c, d);

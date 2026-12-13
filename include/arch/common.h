@@ -23,6 +23,7 @@ extern void arch_general_init(void);
 extern void arch_late_init(void);
 extern void arch_ap_init(void);
 extern void arch_boot_aps(void);
+extern void arch_incredibly_early_setup(void);
 
 // b) backtrace print
 extern void arch_print_backtrace(registers_t* regs);

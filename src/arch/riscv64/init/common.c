@@ -8,7 +8,7 @@ extern void arch_init_interrupts();
 extern cpu_t cpus[CPU_ARCH_MAX_CPUS];
 extern uint8_t kernel_stacks[CPU_ARCH_MAX_CPUS][16384];
 
-void riscv64_early_cpu_setup(void) {
+void arch_incredibly_early_setup(void) {
     asm volatile("csrs sstatus, %0" :: "r"(1UL << 13) : "memory");
 }
 

@@ -4,20 +4,13 @@
 #include <lib/string.h>
 #include <boot/common.h>
 #include <boot/limine.h>
+#include <arch/common.h>
 
 #if BOOTLOADER == BOOTLOADER_CODE_LIMINE
 
 void kmain(common_boot_structure_t* cbs);
 
-// TODO: we gotta do arch_incredibly_early_setup()
-#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
-extern void aarch64_early_cpu_setup(void);
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-extern void riscv64_early_cpu_setup(void);
-#endif
-
 uint64_t boot_bsp_hartid = 0;
-
 void* boot_rsdp = NULL;
 
 __attribute__((used, section(".limine_requests")))
@@ -63,11 +56,7 @@ static volatile struct limine_executable_cmdline_request cmdline_request = {
 };
 
 void kinit() {
-#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
-    aarch64_early_cpu_setup();
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-    riscv64_early_cpu_setup();
-#endif
+    arch_incredibly_early_setup();
 
     struct limine_framebuffer_response* framebuffer_res = framebuffer_request.response;
     common_boot_structure_t             cbs             = {0};
@@ -88,10 +77,6 @@ void kinit() {
         cbs.framebuffer.blue_shift  = framebuffer->blue_mask_shift;
         cbs.framebuffer.blue_size   = framebuffer->blue_mask_size;
     }
-
-    cbs.base_revision_supported = LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision);
-    cbs.base_revision = LIMINE_LOADED_BASE_REVISION_VALID(limine_base_revision)
-        ? LIMINE_LOADED_BASE_REVISION(limine_base_revision) : 0;
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     if (bsp_hartid_request.response)
