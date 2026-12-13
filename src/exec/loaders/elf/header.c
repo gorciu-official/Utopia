@@ -16,7 +16,12 @@ elf_load_status_t elf_validate_header(const uint8_t *data, uint64_t size, const 
     if (ehdr->e_ident[4] != ELFCLASS64) return ELF_ERR_BAD_CLASS;
     if (ehdr->e_ident[5] != ELFDATA2LSB) return ELF_ERR_BAD_ENDIAN;
 
-    uint16_t machine = ARCHITECTURE == ARCHITECTURE_CODE_x86_64 ? EM_X86_64 : EM_RISCV64;
+    uint16_t machine = ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+        ? EM_X86_64
+        : ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+        ? EM_RISCV64
+        : EM_AARCH64;
+
     if (ehdr->e_machine != machine) {
         printk(KMT_LOG, "ELF Loader", "Tried to load an executable that is incompatibile with this processor architecture");
         printk(KMT_LOG, "ELF Loader", "This may occur if you use the same initramfs across different architectures");

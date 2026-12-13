@@ -5,6 +5,10 @@
 #include <lib/extensions.h>
 #include <kernel/panic.h>
 
+extern void arch_init_interrupts(void);
+extern void arch_init_interrupts_cpu(void);
+extern void arch_enable_interrupts(void);
+
 uint8_t ap_alive_table[1];
 
 clock_device_t* arch_clock_devices_list[] = {};
@@ -27,21 +31,18 @@ void arch_incredibly_early_setup(void) {
 }
 
 void arch_early_init() {
+    arch_init_interrupts();
+    arch_enable_interrupts();
 }
 
 void arch_general_init() {
 }
 
 void arch_late_init() {
-
 }
 
 void arch_boot_aps() {
 
-}
-
-void arch_print_backtrace(registers_t* regs) {
-    (void) regs;
 }
 
 void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
@@ -49,5 +50,7 @@ void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
 }
 
 void arch_ap_init() {
+    arch_init_interrupts_cpu();
     clock_init_cpu();
+    arch_enable_interrupts();
 }

@@ -12,6 +12,7 @@ typedef struct registers registers_t;
 // --- other constants
 #define ARCH_FPU_STATE_ALIGN 64
 #define RISCV64_SSTATUS_SIE 2
+#define AARCH64_DAIF_IRQ_MASKED (1 << 7)
 
 // --- common functions each architecture must implement. those may be stubs if an architecture
 //       does not need to perform any initialization steps at a given point in system
@@ -100,7 +101,7 @@ static inline int current_processor_id() {
 static inline void arch_wfi() {
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     __asm__ volatile("hlt" ::: "memory");
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64 || ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
     __asm__ volatile("wfi" ::: "memory");
 #endif
 }
@@ -110,6 +111,8 @@ static inline void arch_cli() {
     __asm__ volatile("cli" ::: "memory");
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     __asm__ volatile("csrci sstatus, %0" :: "i"(RISCV64_SSTATUS_SIE) : "memory");
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    __asm__ volatile("msr daifset, #2" ::: "memory");
 #endif
 }
 
@@ -147,6 +150,10 @@ static inline uint64_t arch_save_interrupts(void) {
     __asm__ volatile("csrrci %0, sstatus, %1"
         : "=r"(flags) : "i"(RISCV64_SSTATUS_SIE) : "memory");
     return flags;
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    uint64_t flags;
+    __asm__ volatile("mrs %0, daif; msr daifset, #2" : "=r"(flags) :: "memory");
+    return flags;
 #else
     return 0;
 #endif
@@ -161,6 +168,10 @@ static inline void arch_restore_interrupts(uint64_t flags) {
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     if (flags & RISCV64_SSTATUS_SIE) {
         __asm__ volatile("csrsi sstatus, %0" :: "i"(RISCV64_SSTATUS_SIE) : "memory");
+    }
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    if (!(flags & AARCH64_DAIF_IRQ_MASKED)) {
+        __asm__ volatile("msr daifclr, #2" ::: "memory");
     }
 #endif
 }

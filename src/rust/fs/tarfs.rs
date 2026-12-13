@@ -119,4 +119,27 @@ where
     {
         riscv::interrupt::supervisor::free(f)
     }
+
+    #[cfg(target_arch = "aarch64")]
+    {
+        const DAIF_IRQ_MASKED: u64 = 1 << 7;
+
+        let daif: u64;
+        unsafe {
+            core::arch::asm!(
+                "mrs {daif}, daif",
+                "msr daifset, #2",
+                daif = out(reg) daif,
+                options(nostack, preserves_flags),
+            );
+        }
+
+        f();
+
+        if daif & DAIF_IRQ_MASKED == 0 {
+            unsafe {
+                core::arch::asm!("msr daifclr, #2", options(nostack, preserves_flags));
+            }
+        }
+    }
 }
