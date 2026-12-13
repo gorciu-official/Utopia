@@ -26,7 +26,7 @@ jobs:
             nasm \
             xorriso \
             mtools \
-            binutils-aarch64-unknown-elf
+            binutils-aarch64-linux-gnu
           rustup target add aarch64-unknown-none
 
       - name: Check RISC-V toolchain
