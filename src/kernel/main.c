@@ -45,6 +45,9 @@ void kmain(common_boot_structure_t* cbs) {
 
     printk(KMT_LOG, "Core", "Kernel command line: %s", cbs->cmdline ?: "(none)");
 
+    if (!cbs->base_revision_supported)
+        printk(KMT_WARNING, "Core", "Unsupported bootloader protocol revision %d; misbehavior may occur.", (unsigned long)cbs->base_revision);
+
     if (cbs->modules.font_addr != NULL) {
         framebuffer_switch_font((psf1_header_t*)cbs->modules.font_addr, cbs->modules.font_size);
     }

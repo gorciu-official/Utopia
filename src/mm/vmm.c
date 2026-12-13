@@ -144,7 +144,7 @@ void* map_device_range(uint64_t phys_start, uint64_t size) {
     for (uint64_t phys = first_page; phys < end; phys += 0x1000) {
         uint64_t virt = (uint64_t)phys_to_virt(phys);
 
-        if (map_page_4k(NULL, virt, phys, VMF_WRITE | VMF_DEVICE) != 0)
+        if (map_page_4k(NULL, virt, phys, VMF_WRITE | VMF_DEVICE | VMF_MMIO) != 0)
             return NULL;
     }
 

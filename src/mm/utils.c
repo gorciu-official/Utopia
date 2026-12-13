@@ -1,6 +1,15 @@
 #include <types.h>
 
 void* memcpy(void* dest, const void* src, size_t n) {
+    // microoptimalizations for arm and riscv ;)
+    if (((uintptr_t)dest | (uintptr_t)src) & 7) {
+        uint8_t* bd = (uint8_t*)dest;
+        const uint8_t* bs = (const uint8_t*)src;
+        for (size_t i = 0; i < n; i++)
+            bd[i] = bs[i];
+        return dest;
+    }
+
     uint64_t* d64 = (uint64_t*)dest;
     const uint64_t* s64 = (const uint64_t*)src;
     size_t n64 = n / 8;
@@ -26,6 +35,13 @@ int memcmp(const void* a, const void* b, size_t n) {
 }
 
 void* memset(void* dest, int val, size_t n) {
+    if ((uintptr_t)dest & 7) {
+        uint8_t* bd = (uint8_t*)dest;
+        for (size_t i = 0; i < n; i++)
+            bd[i] = (uint8_t)val;
+        return dest;
+    }
+
     uint64_t v64 = (uint8_t)val;
     v64 |= v64 << 8;
     v64 |= v64 << 16;

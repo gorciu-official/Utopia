@@ -8,6 +8,10 @@ extern void arch_init_interrupts();
 extern cpu_t cpus[CPU_ARCH_MAX_CPUS];
 extern uint8_t kernel_stacks[CPU_ARCH_MAX_CPUS][16384];
 
+void riscv64_early_cpu_setup(void) {
+    asm volatile("csrs sstatus, %0" :: "r"(1UL << 13) : "memory");
+}
+
 void arch_early_init() {
     cpu_t* cpu = &cpus[0];
 
@@ -46,6 +50,7 @@ void arch_set_kernel_stack(uint32_t cpu_id, uintptr_t stack_top) {
 }
 
 void arch_ap_init() {
+    riscv64_early_cpu_setup();
     arch_init_interrupts();
     clock_init_cpu();
 }

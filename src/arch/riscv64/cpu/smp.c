@@ -2,6 +2,8 @@
 #include <arch/common.h>
 #include <lib/screen.h>
 #include <mm/pmm.h>
+#include <mm/vmm.h>
+#include <arch/memory.h>
 #include <config.h>
 
 #ifdef CONFIG_SMP
@@ -22,7 +24,10 @@ typedef struct {
     uint64_t /* offset 8  */ alive_table_entry_pointer;
     uint64_t /* offset 16 */ page_table;
     uint64_t /* offset 24 */ cpu_struct_pointer;
+    uint64_t /* offset 32 */ entry_point;
 } __attribute__((packed)) smp_passed_data_t;
+
+extern void ap_main(void);
 
 __attribute__((naked, used, aligned(4)))
 void smp_startup(void) {
@@ -31,6 +36,7 @@ void smp_startup(void) {
         "ld t0,  8(a1)\n"
         "ld t1, 16(a1)\n"
         "ld tp, 24(a1)\n"
+        "ld t2, 32(a1)\n"
 
         "csrw satp, t1\n"
         "sfence.vma\n"
@@ -40,7 +46,7 @@ void smp_startup(void) {
         "li t1, 1\n"
         "sb t1, 0(t0)\n"
 
-        "j ap_main\n"
+        "jr t2\n"
     );
 }
 
@@ -50,7 +56,27 @@ uintptr_t smp_satp(void) {
     return satp;
 }
 
+static bool smp_map_trampoline(void) {
+    static bool mapped = false;
+    if (mapped) return true;
+
+    uint64_t phys = kernel_virt_to_phys(smp_startup) & ~0xFFFULL;
+
+    for (uint64_t off = 0; off < 0x2000; off += 0x1000)
+        if (map_page_4k(NULL, phys + off, phys + off, VMF_EXEC) != 0)
+            return false;
+
+    __sync_synchronize();
+    mapped = true;
+    return true;
+}
+
 bool smp_boot_ap(long hart, uint32_t cpu_idx) {
+    if (!smp_map_trampoline()) {
+        printk(KMT_LOG, "SMP", "Could not identity map the AP trampoline");
+        return false;
+    }
+
     static smp_passed_data_t passed_data;
 
     cpu_t* cpu = &cpus[cpu_idx];
@@ -62,6 +88,8 @@ bool smp_boot_ap(long hart, uint32_t cpu_idx) {
     passed_data.alive_table_entry_pointer = (uintptr_t)&ap_alive_table[cpu_idx];
     passed_data.page_table = smp_satp();
     passed_data.cpu_struct_pointer = (uintptr_t)cpu;
+    passed_data.entry_point = (uintptr_t)ap_main;
+    __sync_synchronize();
 
     sbicall_result_t call = sbicall(
         SBI_EID_HSM, SBI_HSM_HART_START, hart,

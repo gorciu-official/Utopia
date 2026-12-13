@@ -10,6 +10,7 @@
 
 #define ATTR_NORMAL_IDX   0ULL
 #define ATTR_DEVICE_IDX   1ULL
+#define ATTR_MMIO_IDX     2ULL
 #define PTE_ATTR_SHIFT    2
 #define PTE_ATTR_MASK     (7ULL << PTE_ATTR_SHIFT)
 
@@ -44,7 +45,8 @@ static uint64_t arm64_build_common_attrs(vm_flags_t flags, bool is_page) {
     attrs |= is_page ? PTE_TYPE_PAGE : PTE_TYPE_BLOCK;
 
     bool is_device = (flags & VMF_DEVICE) != 0;
-    uint64_t mair_idx = is_device ? ATTR_DEVICE_IDX : ATTR_NORMAL_IDX;
+    bool is_mmio = (flags & VMF_MMIO) != 0;
+    uint64_t mair_idx = is_mmio ? ATTR_MMIO_IDX : (is_device ? ATTR_DEVICE_IDX : ATTR_NORMAL_IDX);
     attrs |= (mair_idx << PTE_ATTR_SHIFT);
 
     attrs |= is_device ? PTE_SH_NON_SHARE : PTE_SH_INNER;
@@ -142,7 +144,7 @@ bool arch_pte_user(pte_t pte) {
 
 bool arch_pte_is_device(pte_t pte) {
     uint64_t idx = (pte & PTE_ATTR_MASK) >> PTE_ATTR_SHIFT;
-    return idx == ATTR_DEVICE_IDX;
+    return idx == ATTR_DEVICE_IDX || idx == ATTR_MMIO_IDX;
 }
 
 bool arch_pte_writable(pte_t pte) {

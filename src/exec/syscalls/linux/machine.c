@@ -24,7 +24,13 @@ SYSCALL_DEFINE_LINUX(uname) {
     strcpy(k.nodename, linux_hostname);
     strcpy(k.release, UTOPIA_VERSION);
     strcpy(k.version, "(no build information)");
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    strcpy(k.machine, "riscv64");
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    strcpy(k.machine, "aarch64");
+#else
     strcpy(k.machine, "x86_64");
+#endif
     strcpy(k.domainname, "");
 
     if (copy_to_user(process, uptr, &k, sizeof(k)) != 0)

@@ -17,6 +17,8 @@
 #define LAPIC_EOI        0x0B0
 #define LAPIC_SVR        0x0F0
 
+#define LAPIC_LVT_LINT0  0x350
+#define LVT_EXTINT       (7u << 8)
 #define LAPIC_LVT_TIMER  0x320
 #define LAPIC_TICR       0x380
 #define LAPIC_TCCR       0x390
@@ -49,6 +51,7 @@ static inline uint32_t lapic_read(uint32_t reg) {
 static void lapic_enable(void) {
     uint32_t svr = lapic_read(LAPIC_SVR);
     lapic_write(LAPIC_SVR, (svr & ~0xFFu) | 0xFF | (1 << 8));
+    lapic_write(LAPIC_LVT_LINT0, LVT_EXTINT);
 }
 
 static uint64_t lapic_calibrate(void) {

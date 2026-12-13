@@ -9,8 +9,33 @@
 
 void kmain(common_boot_structure_t* cbs);
 
+// TODO: we gotta do arch_incredibly_early_setup()
+#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+extern void aarch64_early_cpu_setup(void);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+extern void riscv64_early_cpu_setup(void);
+#endif
+
+uint64_t boot_bsp_hartid = 0;
+
+void* boot_rsdp = NULL;
+
 __attribute__((used, section(".limine_requests")))
 static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_rsdp_request rsdp_request = {
+    .id = LIMINE_RSDP_REQUEST_ID,
+    .revision = 0
+};
+
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_riscv_bsp_hartid_request bsp_hartid_request = {
+    .id = LIMINE_RISCV_BSP_HARTID_REQUEST_ID,
+    .revision = 0
+};
+#endif
 
 __attribute__((used, section(".limine_requests")))
 static volatile struct limine_framebuffer_request framebuffer_request = {
@@ -38,6 +63,12 @@ static volatile struct limine_executable_cmdline_request cmdline_request = {
 };
 
 void kinit() {
+#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    aarch64_early_cpu_setup();
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    riscv64_early_cpu_setup();
+#endif
+
     struct limine_framebuffer_response* framebuffer_res = framebuffer_request.response;
     common_boot_structure_t             cbs             = {0};
     struct limine_framebuffer*          framebuffer     = framebuffer_res ? framebuffer_res->framebuffers[0] : NULL;
@@ -57,6 +88,18 @@ void kinit() {
         cbs.framebuffer.blue_shift  = framebuffer->blue_mask_shift;
         cbs.framebuffer.blue_size   = framebuffer->blue_mask_size;
     }
+
+    cbs.base_revision_supported = LIMINE_BASE_REVISION_SUPPORTED(limine_base_revision);
+    cbs.base_revision = LIMINE_LOADED_BASE_REVISION_VALID(limine_base_revision)
+        ? LIMINE_LOADED_BASE_REVISION(limine_base_revision) : 0;
+
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    if (bsp_hartid_request.response)
+        boot_bsp_hartid = bsp_hartid_request.response->bsp_hartid;
+#endif
+
+    if (rsdp_request.response)
+        boot_rsdp = (void*)rsdp_request.response->address;
 
     if (
         cmdline_request.response &&
