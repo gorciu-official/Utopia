@@ -35,3 +35,4 @@ typedef struct {
 } memory_map_entry_t;
 
 int map_physical_range(uint64_t phys_start, uint64_t size, vm_flags_t flags);
+void* map_device_range(uint64_t phys_start, uint64_t size);

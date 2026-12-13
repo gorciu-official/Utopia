@@ -28,10 +28,11 @@ Jokes aside but should work everywhere (with a few exceptions of course). Tested
 
 ### Support levels
 
-| Architecture | Boot protocol | Support level | Note                                                                               |
-| ------------ | ------------- | ------------- | ---------------------------------------------------------------------------------- |
-| x86_64       | Limine        | Full          | `-`                                                                                |
-| RISC-V 64    | Limine        | Full          | `-`                                                                                |
+| Architecture    | Boot protocol | Support level | Note                                                                               |
+| --------------- | ------------- | ------------- | ---------------------------------------------------------------------------------- |
+| x86_64          | Limine        | Full          | `-`                                                                                |
+| AArch64 (ARM64) | Limine        | Experimental  | Support for this architecture is being implemented.                                |
+| RISC-V 64       | Limine        | Full          | `-`                                                                                |
 
 I copied the idea of this table from [here](https://git.evalyngoemer.com/evalynOS/evalynOS).
 

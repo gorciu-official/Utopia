@@ -35,7 +35,7 @@ void idt_set_gate(uint8_t num, uint64_t base, uint16_t sel, uint8_t flags) {
 
 static volatile int idt_built = 0;
 
-void idt_init() {
+void arch_x86_64_idt_init() {
     if (!idt_built) {
         idt_ptr.limit = (sizeof(idt_entry_t) * 256) - 1;
         idt_ptr.base = (uint64_t)&idt_entries;

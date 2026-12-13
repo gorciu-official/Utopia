@@ -15,4 +15,5 @@ void pit_increase_ticks();
 
 registers_t* lapic_timer_handler(registers_t* regs);
 void lapic_mark_cpu_online(void);
+void lapic_send_ipi(uint32_t apic_id, uint32_t icr_low);
 void lapic_broadcast_nmi(void);

@@ -29,39 +29,28 @@ static int acpi_checksum(void* table, size_t length) {
     return sum == 0;
 }
 
-static acpi_rsdp_t* scan_region(uintptr_t start, uintptr_t end) {
-    for (uintptr_t addr = start; addr < end; addr += 16) {
-        acpi_rsdp_t* rsdp = (acpi_rsdp_t*)phys_to_virt(addr);
-
-        if (!memcmp(rsdp->signature, ACPI_RSDP_SIGNATURE, 8)) {
-            if (!acpi_checksum(rsdp, 20))
-                continue;
-
-            if (rsdp->revision >= 2) {
-                if (rsdp->length < 36 || !acpi_checksum(rsdp, rsdp->length))
-                    continue;
-            }
-
-            printk(KMT_LOG, "ACPI", "Table RSDP found at %p", rsdp);
-
-            return rsdp;
-        }
-    }
-
-    return NULL;
-}
+extern void* boot_rsdp;
 
 acpi_rsdp_t* find_rsdp(void) {
-    uint16_t* ebda_ptr = (uint16_t*)phys_to_virt(0x40E);
-    uintptr_t ebda = ((uintptr_t)(*ebda_ptr)) << 4;
+    acpi_rsdp_t* r = (acpi_rsdp_t*)boot_rsdp;
 
-    if (ebda) {
-        acpi_rsdp_t* r = scan_region(ebda, ebda + 1024);
-        if (r) return r;
+    if (!r) {
+        printk(KMT_WARNING, "ACPI", "Bootloader did not provide an RSDP");
+        return NULL;
     }
 
-    printk(KMT_WARNING, "ACPI", "ACPI RSDT not found in EBDA, searching BIOS region");
-    return scan_region(0xE0000, 0x100000);
+    if (memcmp(r->signature, ACPI_RSDP_SIGNATURE, 8) || !acpi_checksum(r, 20)) {
+        printk(KMT_WARNING, "ACPI", "RSDP from bootloader failed validation");
+        return NULL;
+    }
+
+    if (r->revision >= 2 && (r->length < 36 || !acpi_checksum(r, r->length))) {
+        printk(KMT_WARNING, "ACPI", "Extended RSDP from bootloader failed validation");
+        return NULL;
+    }
+
+    printk(KMT_LOG, "ACPI", "Table RSDP found at %p", r);
+    return r;
 }
 
 static void* acpi_get_sdt_root(acpi_rsdp_t* rsdp) {

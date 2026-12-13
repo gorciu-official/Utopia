@@ -1,4 +1,5 @@
 #include <types.h>
+#include <arch/x86_64/common.h>
 #include <arch/x86_64/pmio.h>
 #include <lib/screen.h>
 
@@ -12,7 +13,7 @@ static inline void io_wait(void) {
     __asm__ volatile("outb %%al, $0x80" :: "a"(0));
 }
 
-void pic_remap(int offset1, int offset2) {
+void arch_x86_64_pic_remap(int offset1, int offset2) {
     printk(KMT_LOG, "PIC", "Remapping PIC interrupts");
 
     uint8_t a1 = 0;

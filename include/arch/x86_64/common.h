@@ -18,41 +18,40 @@ static inline void __cpuid_count(unsigned int level, unsigned int count,
         : "a" (level), "c" (count));
 }
 
-extern void boot_all_aps(uint8_t* core_apic_ids, int count);
-extern void gdt_init();
-extern void enable_umip(void);
-extern void enable_simd_extensions(void);
-extern void init_syscall();
-extern void idt_init();
-extern void pic_remap(int offset1, int offset2);
+extern void arch_x86_64_boot_all_aps(uint8_t* core_apic_ids, int count);
+extern void arch_x86_64_gdt_init();
+extern void arch_x86_64_enable_umip(void);
+extern void arch_x86_64_enable_simd_extensions(void);
+extern void arch_x86_64_init_syscall();
+extern void arch_x86_64_idt_init();
+extern void arch_x86_64_pic_remap(int offset1, int offset2);
 
 #define CPU_CR4_UMIP (1UL << 11)
-static inline unsigned long read_cr4(void) {
+static inline unsigned long arch_x86_64_read_cr4(void) {
     unsigned long val;
     asm volatile ("mov %%cr4, %0" : "=r"(val));
     return val;
 }
 
-static inline void write_cr4(unsigned long val) {
+static inline void arch_x86_64_write_cr4(unsigned long val) {
     asm volatile ("mov %0, %%cr4" :: "r"(val) : "memory");
 }
 
-static inline uint64_t read_cr3(void) {
+static inline uint64_t arch_x86_64_read_cr3(void) {
     uint64_t val;
     __asm__ volatile("mov %%cr3, %0" : "=r"(val));
     return val;
 }
 
-static inline void write_cr0(unsigned long val) {
+static inline void arch_x86_64_write_cr0(unsigned long val) {
     asm volatile ("mov %0, %%cr0" :: "r"(val) : "memory");
 }
 
-static inline uint64_t read_cr0(void) {
+static inline uint64_t arch_x86_64_read_cr0(void) {
     uint64_t val;
     __asm__ volatile("mov %%cr0, %0" : "=r"(val));
     return val;
 }
-
 
 typedef struct {
     uint16_t limit_low;

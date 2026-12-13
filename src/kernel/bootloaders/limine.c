@@ -4,10 +4,31 @@
 #include <lib/string.h>
 #include <boot/common.h>
 #include <boot/limine.h>
+#include <arch/common.h>
 
 #if BOOTLOADER == BOOTLOADER_CODE_LIMINE
 
 void kmain(common_boot_structure_t* cbs);
+
+uint64_t boot_bsp_hartid = 0;
+void* boot_rsdp = NULL;
+
+__attribute__((used, section(".limine_requests")))
+static volatile uint64_t limine_base_revision[] = LIMINE_BASE_REVISION(6);
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_rsdp_request rsdp_request = {
+    .id = LIMINE_RSDP_REQUEST_ID,
+    .revision = 0
+};
+
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_riscv_bsp_hartid_request bsp_hartid_request = {
+    .id = LIMINE_RISCV_BSP_HARTID_REQUEST_ID,
+    .revision = 0
+};
+#endif
 
 __attribute__((used, section(".limine_requests")))
 static volatile struct limine_framebuffer_request framebuffer_request = {
@@ -35,6 +56,8 @@ static volatile struct limine_executable_cmdline_request cmdline_request = {
 };
 
 void kinit() {
+    arch_incredibly_early_setup();
+
     struct limine_framebuffer_response* framebuffer_res = framebuffer_request.response;
     common_boot_structure_t             cbs             = {0};
     struct limine_framebuffer*          framebuffer     = framebuffer_res ? framebuffer_res->framebuffers[0] : NULL;
@@ -54,6 +77,14 @@ void kinit() {
         cbs.framebuffer.blue_shift  = framebuffer->blue_mask_shift;
         cbs.framebuffer.blue_size   = framebuffer->blue_mask_size;
     }
+
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    if (bsp_hartid_request.response)
+        boot_bsp_hartid = bsp_hartid_request.response->bsp_hartid;
+#endif
+
+    if (rsdp_request.response)
+        boot_rsdp = (void*)rsdp_request.response->address;
 
     if (
         cmdline_request.response &&

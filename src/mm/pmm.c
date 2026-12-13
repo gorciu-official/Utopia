@@ -21,6 +21,8 @@ static volatile struct limine_memmap_request memmap_request = {
 };
 #endif
 
+#define MEMORY_MAP_MAX 256
+
 typedef struct heap_block {
     size_t size;
     struct heap_block* next;
@@ -28,10 +30,14 @@ typedef struct heap_block {
 } heap_block_t;
 
 static heap_block_t* head = NULL;
-static memory_map_entry_t kernel_memory_map[64];
+static memory_map_entry_t kernel_memory_map[MEMORY_MAP_MAX];
 static uint32_t memory_map_count = 0;
 static bool pmm_initialized = false;
 static spinlock_t spin = {0};
+
+bool pmm_is_initialized(void) {
+    return pmm_initialized;
+}
 
 void memory_init_base(void) {
     vmm_init();
@@ -69,7 +75,7 @@ void memory_init_base(void) {
         struct limine_memmap_entry* entry =
             response->entries[i];
 
-        if (memory_map_count >= 64)
+        if (memory_map_count >= MEMORY_MAP_MAX)
             break;
 
         kernel_memory_map[memory_map_count].addr = entry->base;
@@ -94,46 +100,11 @@ void memory_init_base(void) {
         memory_map_count++;
     }
 
-    for (uint32_t i = 0;
-         i < memory_map_count;
-         i++) {
+    if (response->entry_count > MEMORY_MAP_MAX)
+        printk(KMT_WARNING, "Memory", "Bootloader memory map has %lu entries, only %d kept",
+               (unsigned long)response->entry_count, MEMORY_MAP_MAX);
 
-        if (kernel_memory_map[i].type != 1)
-            continue;
-
-        uint64_t region_start =
-            kernel_memory_map[i].addr;
-
-        uint64_t region_end =
-            region_start +
-            kernel_memory_map[i].len;
-
-        if (region_end <= 0x100000000ULL)
-            continue;
-
-        if (region_start < 0x100000000ULL)
-            region_start = 0x100000000ULL;
-
-        uint64_t map_start =
-            region_start & ~0x1FFFFFULL;
-
-        uint64_t map_size =
-            ((region_end + 0x1FFFFFULL) &
-             ~0x1FFFFFULL) - map_start;
-
-        if (map_physical_range(
-                map_start,
-                map_size,
-                0) != 0) {
-
-            printk(
-                KMT_LOG,
-                "Memory",
-                "Warning: failure in mappping region above 4GB at %p",
-                map_start
-            );
-        }
-    }
+    // fuck this useless code that was here for grub ;)
 
     printk(KMT_LOG, "Memory", "Memory map initialized with %d E820 entries", memory_map_count);
 }
@@ -264,7 +235,7 @@ int memory_reserve_range(uint64_t reserve_start, uint64_t reserve_end) {
         if (reserve_start > region_start &&
             reserve_end < region_end) {
 
-            if (memory_map_count >= 64) {
+            if (memory_map_count >= MEMORY_MAP_MAX) {
                 printk(KMT_LOG, "Memory",
                        "ERROR: memory map full while reserving [%p - %p]",
                        reserve_start,

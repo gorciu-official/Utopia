@@ -1,9 +1,10 @@
 #include <types.h>
+#include <arch/x86_64/common.h>
 #include <arch/x86_64/msr.h>
 
 extern void syscall_entry();
 
-void init_syscall() {
+void arch_x86_64_init_syscall() {
     uint64_t efer = read_msr(IA32_EFER);
     efer |= 1;
     write_msr(IA32_EFER, efer);

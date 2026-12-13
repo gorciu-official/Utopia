@@ -3,6 +3,7 @@
 #include <constants.h>
 #include <lib/screen.h>
 #include <arch/x86_64/common.h>
+#include <arch/x86_64/clock.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <config.h>
@@ -61,19 +62,13 @@ void boot_ap(uint8_t target_apic_id) {
 
     ap_alive_table[target_apic_id] = 0;
 
-    volatile uint32_t* lapic_high = (uint32_t*)phys_to_virt(0xFEE00310);
-    volatile uint32_t* lapic_low  = (uint32_t*)phys_to_virt(0xFEE00300);
-
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004500;
+    lapic_send_ipi(target_apic_id, 0x00004500);
     delay(10000);
 
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004670;
+    lapic_send_ipi(target_apic_id, 0x00004670);
     delay(10000);
 
-    *lapic_high = (target_apic_id << 24);
-    *lapic_low  = 0x00004670;
+    lapic_send_ipi(target_apic_id, 0x00004670);
     delay(10000);
 
     for (int timeout = 0; timeout < 100000; timeout++) {
@@ -84,7 +79,7 @@ void boot_ap(uint8_t target_apic_id) {
     }
 }
 
-void boot_all_aps(uint8_t* core_apic_ids, int count) {
+void arch_x86_64_boot_all_aps(uint8_t* core_apic_ids, int count) {
     uint32_t bsp_apic_id = current_processor_id();
 
     printk(KMT_LOG, "SMP", "Starting all application processors (total: %d)", count - 1);

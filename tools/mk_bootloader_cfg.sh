@@ -2,22 +2,22 @@
 
 ARCH="${ARCH:-x86_64}"
 
-case "$ARCH" in
-    x86_64|riscv64)
-        ;;
-    *)
-        printf '%sNo such architecture supported.%s\n' "$COLOR_RED" "$COLOR_RESET"
-        exit 1
-        ;;
-esac
-
-LIMINE_CFG=src/build/bootloader-${ARCH}-limine.conf
-
 COLOR_RED=$'\x1b[91;1m'
 COLOR_GREEN=$'\x1b[32m'
 COLOR_YELLOW=$'\x1b[33m'
 COLOR_GRAY=$'\x1b[90m'
 COLOR_RESET=$'\x1b[0m'
+
+case "$ARCH" in
+    x86_64|riscv64|aarch64)
+        ;;
+    *)
+        printf '%sBootloader configuration generation: No such architecture supported.%s\n' "$COLOR_RED" "$COLOR_RESET"
+        exit 1
+        ;;
+esac
+
+LIMINE_CFG=src/build/bootloader-${ARCH}-limine.conf
 
 if [[ "$1" = "-e" && -f $LIMINE_CFG ]]; then
     printf "%sThere is nothing to do%s\n" "$COLOR_GRAY" "$COLOR_RESET"

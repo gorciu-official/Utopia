@@ -1,0 +1,42 @@
+name: Build check for Limine AArch64
+
+on:
+  push:
+    branches: [main, dev/aarch64-support]
+  pull_request:
+    branches: [main, dev/aarch64-support]
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            clang \
+            lld \
+            cmake \
+            pkg-config \
+            nasm \
+            xorriso \
+            mtools \
+            binutils-aarch64-linux-gnu
+          rustup target add aarch64-unknown-none
+
+      - name: Check RISC-V toolchain
+        run: |
+          clang --version
+          clang --target=aarch64-unknown-elf --version
+
+      - name: Generate default configuration
+        run: make defconfig
+
+      - name: Build project
+        run: |
+          make BOOTLOADER=limine ARCH=aarch64 -j$(nproc)

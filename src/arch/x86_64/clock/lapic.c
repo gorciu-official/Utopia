@@ -8,13 +8,17 @@
 #include <arch/x86_64/clock.h>
 #include <drivers/clock.h>
 #include <lib/extensions.h>
+#include <mm/vmm.h>
 
 #define LAPIC_BASE       0xFEE00000
+#define LAPIC_MMIO_SIZE  0x1000
 
 #define LAPIC_ID         0x020
 #define LAPIC_EOI        0x0B0
 #define LAPIC_SVR        0x0F0
 
+#define LAPIC_LVT_LINT0  0x350
+#define LVT_EXTINT       (7u << 8)
 #define LAPIC_LVT_TIMER  0x320
 #define LAPIC_TICR       0x380
 #define LAPIC_TCCR       0x390
@@ -27,13 +31,13 @@
 
 #define CALIBRATION_NS   10000000ULL
 
-volatile uint32_t* lapic = (volatile uint32_t *)LAPIC_BASE;
+static volatile uint8_t* lapic_registers;
 
 static uint64_t lapic_ticks_per_second;
 static volatile bool lapic_ready = false;
 
 static inline volatile uint32_t* lapic_reg(uint32_t reg) {
-    return (volatile uint32_t*)phys_to_virt(LAPIC_BASE + reg);
+    return (volatile uint32_t*)(lapic_registers + reg);
 }
 
 static inline void lapic_write(uint32_t reg, uint32_t value) {
@@ -47,6 +51,7 @@ static inline uint32_t lapic_read(uint32_t reg) {
 static void lapic_enable(void) {
     uint32_t svr = lapic_read(LAPIC_SVR);
     lapic_write(LAPIC_SVR, (svr & ~0xFFu) | 0xFF | (1 << 8));
+    lapic_write(LAPIC_LVT_LINT0, LVT_EXTINT);
 }
 
 static uint64_t lapic_calibrate(void) {
@@ -82,7 +87,19 @@ static bool lapic_is_supported(void) {
     return !!(edx & (1 << 9));
 }
 
+static bool lapic_map_registers(void) {
+    lapic_registers = map_device_range(LAPIC_BASE, LAPIC_MMIO_SIZE);
+
+    if (!lapic_registers)
+        printk(KMT_ERROR, "Clock", "LAPIC: Could not map the register page");
+
+    return lapic_registers != NULL;
+}
+
 static bool lapic_initialize(void) {
+    if (!lapic_map_registers())
+        return false;
+
     lapic_enable();
 
     lapic_ticks_per_second = lapic_calibrate();
@@ -139,6 +156,11 @@ static void lapic_wait_icr_idle(void) {
         asm volatile("pause");
 }
 
+void lapic_send_ipi(uint32_t apic_id, uint32_t icr_low) {
+    lapic_write(LAPIC_ICR_HIGH, apic_id << 24);
+    lapic_write(LAPIC_ICR_LOW, icr_low);
+}
+
 void lapic_broadcast_nmi(void) {
     if (!lapic_ready) return;
 
@@ -149,7 +171,6 @@ void lapic_broadcast_nmi(void) {
             continue;
 
         lapic_wait_icr_idle();
-        lapic_write(LAPIC_ICR_HIGH, id << 24);
-        lapic_write(LAPIC_ICR_LOW, ICR_LEVEL_ASSERT | ICR_DELIVERY_NMI);
+        lapic_send_ipi(id, ICR_LEVEL_ASSERT | ICR_DELIVERY_NMI);
     }
 }

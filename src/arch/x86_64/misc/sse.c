@@ -31,23 +31,23 @@ static inline void enable_avx(void) {
     );
 }
 
-void enable_simd_extensions(void) {
+void arch_x86_64_enable_simd_extensions(void) {
     uint64_t rax, rbx, rcx, rdx;
 
     // disables FPU emulation
-    uint64_t cr0 = read_cr0();
+    uint64_t cr0 = arch_x86_64_read_cr0();
     cr0 |= (1ULL << 1);
     cr0 |= (1ULL << 5);
     cr0 &= ~(1ULL << 2);
     cr0 &= ~(1ULL << 3);
 
-    write_cr0(cr0);
+    arch_x86_64_write_cr0(cr0);
 
     // enables SSE.
     // the AMD64 architecture specification demands that all x86_64 processors support
     // at least SSE and SSE2, so we do not need to check for that. osdev wiki claims that
     // to support updates to SSE, no further configuration is needed
-    uint64_t cr4 = read_cr4();
+    uint64_t cr4 = arch_x86_64_read_cr4();
     cr4 |= (1ULL << 9);
     cr4 |= (1ULL << 10);
 
@@ -60,9 +60,9 @@ void enable_simd_extensions(void) {
     if (supports_xsave && supports_avx) {
         cr4 |= (1ULL << 18);
 
-        write_cr4(cr4);
+        arch_x86_64_write_cr4(cr4);
 
         enable_avx();
     } else
-        write_cr4(cr4);
+        arch_x86_64_write_cr4(cr4);
 }

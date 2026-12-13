@@ -31,6 +31,8 @@ static uint64_t user_sp(const syscall_regs_t* regs) {
     return regs->frame->rsp;
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     return regs->frame->x[2];
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    return regs->frame->sp;
 #endif
 }
 

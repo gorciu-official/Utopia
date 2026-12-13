@@ -1,3 +1,4 @@
 mod com1;
 mod pci;
-mod uart;
+mod uart_pl;
+mod uart_ns;

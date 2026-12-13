@@ -64,4 +64,33 @@ iso: kernel $(LIMINE_DIR)/limine
 		-o $(ISO_FILE)
 endif
 
+ifeq ($(ARCH),aarch64)
+iso: kernel $(LIMINE_DIR)/limine
+	@echo -e "\033[1;33m[*]\033[0m Creating AArch64 Limine ISO directory"
+	@rm -rf $(ISO_DIR)
+	@mkdir -p $(ISO_DIR)/EFI/BOOT
+	@make bootmodules
+	@cp $(KERNEL_BIN) $(ISO_DIR)/kernel.bin
+	@cp $(LIMINE_CONFIG) $(ISO_DIR)/limine.conf
+	@echo -e "\033[1;33m[*]\033[0m Creating FAT EFI System Partition"
+	@rm -f $(ISO_DIR)/efiboot.img
+	@truncate -s 16M $(ISO_DIR)/efiboot.img
+	@mkfs.fat -F 16 -n UTOPIA_EFI $(ISO_DIR)/efiboot.img
+	@mmd -i $(ISO_DIR)/efiboot.img ::/EFI
+	@mmd -i $(ISO_DIR)/efiboot.img ::/EFI/BOOT
+	@mcopy -i $(ISO_DIR)/efiboot.img \
+		$(LIMINE_DIR)/BOOTAA64.EFI \
+		::/EFI/BOOT/BOOTAA64.EFI
+	@echo -e "\033[1;33m[*]\033[0m Generating AArch64 ISO"
+	@xorriso -as mkisofs \
+		-R \
+		-J \
+		-V "Utopia" \
+		-eltorito-alt-boot \
+		-e efiboot.img \
+		-no-emul-boot \
+		$(ISO_DIR) \
+		-o $(ISO_FILE)
+endif
+
 endif
