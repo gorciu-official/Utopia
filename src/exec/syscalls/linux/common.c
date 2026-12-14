@@ -44,6 +44,10 @@ static int copy_user_path(process_t* process, const char* upath, char* out) {
     return 0;
 }
 
+static uint32_t vnode_link_count(const vnode_t* vnode) {
+    return vnode->nlink ? vnode->nlink : 1;
+}
+
 static void fd_record_path(process_t* process, int fd, const char* resolved) {
     memcpy(process->fds[fd].path, resolved, strlen(resolved) + 1);
 }
@@ -257,6 +261,7 @@ SYSCALL_DEFINE_LINUX(fstat) {
 
         kstat.st_dev  = 1;
         kstat.st_ino  = (uint64_t)(uintptr_t)vnode;
+        kstat.st_nlink = vnode_link_count(vnode);
         kstat.st_size = vnode->size;
         kstat.st_blksize = 4096;
         kstat.st_blocks = (vnode->size + 511) / 512;
@@ -593,6 +598,7 @@ SYSCALL_DEFINE_LINUX(newfstatat) {
     memset(&kstat, 0, sizeof(kstat));
     kstat.st_dev  = 1;
     kstat.st_ino  = (uint64_t)(uintptr_t)vnode;
+    kstat.st_nlink = vnode_link_count(vnode);
     kstat.st_size = vnode->size;
     kstat.st_blksize = 4096;
     kstat.st_blocks = (vnode->size + 511) / 512;
@@ -860,6 +866,8 @@ extern SYSCALL_DEFINE_LINUX(dup2);
 extern SYSCALL_DEFINE_LINUX(dup3);
 extern SYSCALL_DEFINE_LINUX(fcntl);
 extern SYSCALL_DEFINE_LINUX(unlinkat);
+extern SYSCALL_DEFINE_LINUX(link);
+extern SYSCALL_DEFINE_LINUX(linkat);
 extern SYSCALL_DEFINE_LINUX(unlink);
 extern SYSCALL_DEFINE_LINUX(rmdir);
 extern SYSCALL_DEFINE_LINUX(epoll_create1);
@@ -906,6 +914,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [80]  = syscall_linux_chdir,
     [81]  = syscall_linux_fchdir,
     [84]  = syscall_linux_rmdir,
+    [86]  = syscall_linux_link,
     [87]  = syscall_linux_unlink,
     [109] = syscall_linux_setpgid,
     [111] = syscall_linux_getpgrp,
@@ -944,6 +953,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [257] = syscall_linux_openat,
     [258] = syscall_linux_mkdirat,
     [263] = syscall_linux_unlinkat,
+    [265] = syscall_linux_linkat,
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
     [281] = syscall_linux_epoll_pwait,
@@ -990,6 +1000,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [29]  = syscall_linux_ioctl,
     [34]  = syscall_linux_mkdirat,
     [35]  = syscall_linux_unlinkat,
+    [37]  = syscall_linux_linkat,
     [39]  = syscall_linux_umount2,
     [40]  = syscall_linux_mount,
     [49]  = syscall_linux_chdir,

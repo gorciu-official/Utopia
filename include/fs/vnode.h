@@ -4,6 +4,7 @@
 
 #define VFS_PATH_MAX     256
 
+#define VFS_EPERM         1
 #define VFS_ENOENT        2
 #define VFS_EIO           5
 #define VFS_EBADF         9
@@ -12,6 +13,7 @@
 #define VFS_EFAULT       14
 #define VFS_EBUSY        16
 #define VFS_EEXIST       17
+#define VFS_EXDEV        18
 #define VFS_ENODEV       19
 #define VFS_ENOTDIR      20
 #define VFS_EISDIR       21
@@ -20,6 +22,7 @@
 #define VFS_EFBIG        27
 #define VFS_ENOSPC       28
 #define VFS_EROFS        30
+#define VFS_EMLINK       31
 #define VFS_ERANGE       34
 #define VFS_ENAMETOOLONG 36
 #define VFS_ENOSYS       38
@@ -56,6 +59,7 @@ typedef struct vnode_ops {
     int (*write)(struct vnode *node, const void *buffer, uint64_t size, uint64_t offset, uint64_t *bytes_written);
     int (*readdir)(struct vnode *node, uint64_t index, vfs_dirent_t *entry);
     int (*unlink)(struct vnode *parent, const char *name, bool dir);
+    int (*link)(struct vnode *parent, const char *name, struct vnode *target);
     void (*ref)(struct vnode *node);
     void (*release)(struct vnode *node);
     short (*poll)(struct vnode *node, short events);
@@ -68,6 +72,7 @@ typedef struct vnode {
 
     vnode_type_t type;
     uint64_t size;
+    uint32_t nlink;
 
     struct filesystem_mount *mount;
     void *fs_private;

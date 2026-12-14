@@ -4,15 +4,22 @@
 #include <mm/pmm.h>
 #include <lib/screen.h>
 
+#define RAMFS_NAME_MAX 63
+#define RAMFS_LINK_MAX 65000
+
 struct ramfs_node;
+
+typedef struct ramfs_dirent {
+    char name[RAMFS_NAME_MAX + 1];
+    struct ramfs_node* node;
+    struct ramfs_dirent* next;
+} ramfs_dirent_t;
 
 typedef struct ramfs_node {
     vnode_t vnode;
-    char name[64];
 
     struct ramfs_node* parent;
-    struct ramfs_node* children;
-    struct ramfs_node* next;
+    ramfs_dirent_t* children;
 
     uint8_t* data;
 
@@ -22,9 +29,7 @@ typedef struct ramfs_node {
 
 static vnode_ops_t ramfs_ops;
 
-static ramfs_node_t* ramfs_create_node(const char* name, vnode_type_t type) {
-    if (!name) return 0;
-
+static ramfs_node_t* ramfs_create_node(vnode_type_t type) {
     ramfs_node_t* node = malloc(sizeof(ramfs_node_t));
     if (!node) return 0;
 
@@ -34,14 +39,28 @@ static ramfs_node_t* ramfs_create_node(const char* name, vnode_type_t type) {
     node->vnode.type = type;
     node->vnode.size = 0;
 
+    return node;
+}
+
+static vnode_t* ramfs_to_vnode(ramfs_node_t* node) {
+    return (vnode_t*)node;
+}
+
+static ramfs_dirent_t* ramfs_create_dirent(const char* name, ramfs_node_t* node) {
+    ramfs_dirent_t* entry = malloc(sizeof(ramfs_dirent_t));
+    if (!entry) return 0;
+
+    memset(entry, 0, sizeof(ramfs_dirent_t));
+
     int i = 0;
-    while (name[i] && i < 63) {
-        node->name[i] = name[i];
+    while (name[i] && i < RAMFS_NAME_MAX) {
+        entry->name[i] = name[i];
         i++;
     }
-    node->name[i] = 0;
+    entry->name[i] = 0;
 
-    return node;
+    entry->node = node;
+    return entry;
 }
 
 static ramfs_node_t* vnode_to_ramfs(vnode_t* v) {
@@ -78,7 +97,7 @@ static int ramfs_readdir(vnode_t* node, uint64_t index, vfs_dirent_t* entry) {
         return 0;
     }
 
-    ramfs_node_t* child = dir->children;
+    ramfs_dirent_t* child = dir->children;
 
     uint64_t child_index = index - 2;
 
@@ -90,10 +109,10 @@ static int ramfs_readdir(vnode_t* node, uint64_t index, vfs_dirent_t* entry) {
     if (!child)
         return -1;
 
-    entry->ino = (uint64_t)(uintptr_t)child;
+    entry->ino = (uint64_t)(uintptr_t)child->node;
     entry->off = index + 1;
 
-    if (child->vnode.type == VNODE_TYPE_DIR)
+    if (child->node->vnode.type == VNODE_TYPE_DIR)
         entry->type = 4;
     else
         entry->type = 8;
@@ -103,9 +122,9 @@ static int ramfs_readdir(vnode_t* node, uint64_t index, vfs_dirent_t* entry) {
     return 0;
 }
 
-static ramfs_node_t* ramfs_find_child(ramfs_node_t* parent, const char* name) {
+static ramfs_dirent_t* ramfs_find_dirent(ramfs_node_t* parent, const char* name) {
     if (!parent || !name) return 0;
-    ramfs_node_t* cur = parent->children;
+    ramfs_dirent_t* cur = parent->children;
 
     while (cur) {
         if (strcmp(cur->name, name) == 0)
@@ -116,15 +135,29 @@ static ramfs_node_t* ramfs_find_child(ramfs_node_t* parent, const char* name) {
     return 0;
 }
 
-static void ramfs_add_child(ramfs_node_t* parent, ramfs_node_t* child) {
-    if (!parent || !child) return;
-    child->next = parent->children;
-    parent->children = child;
-    child->parent = parent;
+static int ramfs_attach(ramfs_node_t* parent, const char* name, ramfs_node_t* node) {
+    ramfs_dirent_t* entry = ramfs_create_dirent(name, node);
+    if (!entry) return -VFS_ENOMEM;
+
+    entry->next = parent->children;
+    parent->children = entry;
+
+    if (node->vnode.type == VNODE_TYPE_DIR)
+        node->parent = parent;
+
+    __atomic_add_fetch(&node->vnode.nlink, 1, __ATOMIC_ACQ_REL);
+    return 0;
 }
 
-static vnode_t* ramfs_to_vnode(ramfs_node_t* node) {
-    return (vnode_t*)node;
+static int ramfs_attach_new(ramfs_node_t* parent, const char* name, ramfs_node_t* node, vnode_t** result) {
+    int err = ramfs_attach(parent, name, node);
+    if (err) {
+        free(node);
+        return err;
+    }
+
+    *result = ramfs_to_vnode(node);
+    return 0;
 }
 
 static int ramfs_lookup(vnode_t* parent, const char* name, vnode_t** result) {
@@ -133,10 +166,10 @@ static int ramfs_lookup(vnode_t* parent, const char* name, vnode_t** result) {
     ramfs_node_t* p = vnode_to_ramfs(parent);
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
-    ramfs_node_t* found = ramfs_find_child(p, name);
+    ramfs_dirent_t* found = ramfs_find_dirent(p, name);
     if (!found) return -1;
 
-    *result = ramfs_to_vnode(found);
+    *result = ramfs_to_vnode(found->node);
     return 0;
 }
 
@@ -146,16 +179,13 @@ static int ramfs_mkdir(vnode_t* parent, const char* name, vnode_t** result) {
     ramfs_node_t* p = vnode_to_ramfs(parent);
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
-    if (ramfs_find_child(p, name))
+    if (ramfs_find_dirent(p, name))
         return -VFS_EEXIST;
 
-    ramfs_node_t* dir = ramfs_create_node(name, VNODE_TYPE_DIR);
+    ramfs_node_t* dir = ramfs_create_node(VNODE_TYPE_DIR);
     if (!dir) return -1;
 
-    ramfs_add_child(p, dir);
-    *result = ramfs_to_vnode(dir);
-
-    return 0;
+    return ramfs_attach_new(p, name, dir, result);
 }
 
 static int ramfs_create(vnode_t* parent, const char* name, vnode_t** result) {
@@ -164,16 +194,27 @@ static int ramfs_create(vnode_t* parent, const char* name, vnode_t** result) {
     ramfs_node_t* p = vnode_to_ramfs(parent);
     if (p->vnode.type != VNODE_TYPE_DIR) return -1;
 
-    if (ramfs_find_child(p, name))
+    if (ramfs_find_dirent(p, name))
         return -VFS_EEXIST;
 
-    ramfs_node_t* file = ramfs_create_node(name, VNODE_TYPE_FILE);
+    ramfs_node_t* file = ramfs_create_node(VNODE_TYPE_FILE);
     if (!file) return -1;
 
-    ramfs_add_child(p, file);
-    *result = ramfs_to_vnode(file);
+    return ramfs_attach_new(p, name, file, result);
+}
 
-    return 0;
+static int ramfs_link(vnode_t* parent, const char* name, vnode_t* target) {
+    if (!parent || !name || !target) return -VFS_EINVAL;
+
+    ramfs_node_t* p = vnode_to_ramfs(parent);
+    if (p->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
+
+    if (target->ops != &ramfs_ops) return -VFS_EXDEV;
+    if (target->type == VNODE_TYPE_DIR) return -VFS_EPERM;
+    if (ramfs_find_dirent(p, name)) return -VFS_EEXIST;
+    if (target->nlink >= RAMFS_LINK_MAX) return -VFS_EMLINK;
+
+    return ramfs_attach(p, name, vnode_to_ramfs(target));
 }
 
 static int ramfs_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offset, uint64_t* bytes_read) {
@@ -247,18 +288,30 @@ static void ramfs_release(vnode_t* node) {
         ramfs_free_node(n);
 }
 
+static void ramfs_drop_link(ramfs_node_t* node) {
+    if (__atomic_sub_fetch(&node->vnode.nlink, 1, __ATOMIC_ACQ_REL) != 0) return;
+
+    node->unlinked = true;
+    node->parent = NULL;
+
+    if (__atomic_load_n(&node->refs, __ATOMIC_ACQUIRE) <= 0)
+        ramfs_free_node(node);
+}
+
 static int ramfs_unlink(vnode_t* parent, const char* name, bool dir) {
     if (!parent || !name) return -VFS_EINVAL;
 
     ramfs_node_t* p = vnode_to_ramfs(parent);
     if (p->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
 
-    ramfs_node_t** link = &p->children;
+    ramfs_dirent_t** link = &p->children;
     while (*link && strcmp((*link)->name, name) != 0)
         link = &(*link)->next;
 
-    ramfs_node_t* child = *link;
-    if (!child) return -VFS_ENOENT;
+    ramfs_dirent_t* entry = *link;
+    if (!entry) return -VFS_ENOENT;
+
+    ramfs_node_t* child = entry->node;
 
     if (dir) {
         if (child->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
@@ -267,14 +320,10 @@ static int ramfs_unlink(vnode_t* parent, const char* name, bool dir) {
         return -VFS_EISDIR;
     }
 
-    *link = child->next;
-    child->next = NULL;
-    child->parent = NULL;
-    child->unlinked = true;
+    *link = entry->next;
+    free(entry);
 
-    if (__atomic_load_n(&child->refs, __ATOMIC_ACQUIRE) <= 0)
-        ramfs_free_node(child);
-
+    ramfs_drop_link(child);
     return 0;
 }
 
@@ -286,6 +335,7 @@ static vnode_ops_t ramfs_ops = {
     .write   = ramfs_write,
     .readdir = ramfs_readdir,
     .unlink  = ramfs_unlink,
+    .link    = ramfs_link,
     .ref     = ramfs_ref,
     .release = ramfs_release
 };
@@ -310,6 +360,7 @@ static int ramfs_mount(filesystem_mount_t* mount, const char* source, const char
     root->vnode.ops = &ramfs_ops;
     root->vnode.type = VNODE_TYPE_DIR;
     root->vnode.size = 0;
+    root->vnode.nlink = 1;
     root->vnode.mount = mount;
     root->vnode.fs_private = root;
 

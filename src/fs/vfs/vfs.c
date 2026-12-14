@@ -145,3 +145,32 @@ int vfs_mkdir(const char* path) {
     int res = parent->ops->mkdir(parent, name, &created);
     return res < -1 ? res : (res ? -VFS_EIO : 0);
 }
+
+int vfs_link(const char* oldpath, const char* newpath) {
+    if (!oldpath || !oldpath[0] || !newpath || !newpath[0]) return -VFS_ENOENT;
+
+    char old_norm[PATH_MAX];
+    char new_norm[PATH_MAX];
+    if (vfs_normalize_path(oldpath, old_norm) != 0) return -VFS_EINVAL;
+    if (vfs_normalize_path(newpath, new_norm) != 0) return -VFS_EINVAL;
+
+    vnode_t* target = 0;
+    if (vfs_lookup(old_norm, &target) != 0 || !target) return -VFS_ENOENT;
+    if (target->type == VNODE_TYPE_DIR) return -VFS_EPERM;
+
+    vnode_t* existing = 0;
+    if (vfs_lookup(new_norm, &existing) == 0) return -VFS_EEXIST;
+
+    char name[NAME_MAX + 1];
+    vnode_t* parent = 0;
+    int err = lookup_parent(new_norm, name, &parent);
+    if (err) return err;
+
+    const char* rest = 0;
+    if (vfs_find_mount(old_norm, &rest) != vfs_find_mount(new_norm, &rest))
+        return -VFS_EXDEV;
+
+    if (!parent->ops || !parent->ops->link) return -VFS_EROFS;
+
+    return parent->ops->link(parent, name, target);
+}

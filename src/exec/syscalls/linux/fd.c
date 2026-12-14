@@ -178,6 +178,47 @@ SYSCALL_DEFINE_LINUX(unlink) {
     return SCRC(do_unlink(process, VFS_AT_FDCWD, (const char*)regs->arg1, false));
 }
 
+static int do_link(process_t* process, int olddirfd, const char* uoldpath, int newdirfd, const char* unewpath) {
+    if (!uoldpath || !unewpath) return -EFAULT;
+
+    char oldpath[VFS_PATH_MAX];
+    int plen = strncpy_from_user(process, oldpath, uoldpath, VFS_PATH_MAX);
+    if (plen < 0) return plen == -UACCESS_ENAMETOOLONG ? -ENAMETOOLONG : -EFAULT;
+
+    char newpath[VFS_PATH_MAX];
+    plen = strncpy_from_user(process, newpath, unewpath, VFS_PATH_MAX);
+    if (plen < 0) return plen == -UACCESS_ENAMETOOLONG ? -ENAMETOOLONG : -EFAULT;
+
+    char old_resolved[VFS_PATH_MAX];
+    int res = process_resolve_at(process, olddirfd, oldpath, old_resolved);
+    if (res != 0) return res;
+
+    char new_resolved[VFS_PATH_MAX];
+    res = process_resolve_at(process, newdirfd, newpath, new_resolved);
+    if (res != 0) return res;
+
+    res = vfs_link(old_resolved, new_resolved);
+    dprintk("Syscall", "link %s -> %s, code %d", old_resolved, new_resolved, res);
+    return res;
+}
+
+SYSCALL_DEFINE_LINUX(linkat) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    int flags = (int)regs->arg5;
+    if (flags & ~AT_SYMLINK_FOLLOW) return SCRC(-EINVAL);
+
+    return SCRC(do_link(process, (int)regs->arg1, (const char*)regs->arg2, (int)regs->arg3, (const char*)regs->arg4));
+}
+
+SYSCALL_DEFINE_LINUX(link) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_link(process, VFS_AT_FDCWD, (const char*)regs->arg1, VFS_AT_FDCWD, (const char*)regs->arg2));
+}
+
 SYSCALL_DEFINE_LINUX(rmdir) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
