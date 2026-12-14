@@ -9,13 +9,14 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
 - [X] `nsh` ([this thingy](https://github.com/na-razie-bez-nicku/nsh/tree/main))
 - [X] `bash`
 - [X] `python3`
+- [ ] `fbDOOM`
+- [ ] `Xorg`
 - [ ] `gcc` and `ld`
 - [ ] `gmake`
 - [ ] telnet client from `inetutils`
 
 ## Internal tasks 
 
-- [X] Finally fix GRUB's version issues
 - [ ] Add pseudo-randomness source for `getrandom`
 - [ ] Expand support for Utopia syscall ABI
     - [ ] Add capabilities
@@ -24,7 +25,7 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
     - [ ] RISC-V 64's device tree
 - [ ] TCP/IP
 - [X] Improve clock stack
-    - [X] Replace legacy `PIT`
+    - [X] Deactivate `PIT` when there are better clock sources
     - [X] Allow for easier access to clock functions by providing an arch-independent architecture
     - [X] Find a better clock source for calibrating LAPIC
 - [X] More safety in da kernel syscalls 

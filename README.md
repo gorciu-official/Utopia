@@ -50,9 +50,10 @@ Some checked programs and applications are listed here.
 
 **Important software that I checked and works:**
 
-- DOOM (let's goooo)
+- DOOM (specifically this port: [fbDOOM](https://github.com/maximevince/fbDOOM))
 - [Python](https://github.com/python/CPython)
 - [bash](https://www.gnu.org/software/bash/)
+- [clang](https://clang.llvm.org/) (but not LLVM linker or binutils)
 
 **Other working software:**
 
