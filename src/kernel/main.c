@@ -83,7 +83,7 @@ void kmain(common_boot_structure_t* cbs) {
         if (init_abi_type_str != NULL) {
             if (strcmp(init_abi_type_str, "linux") == 0) {
                 init_abi_type = 1;
-            } else if (strcmp(init_abi_type_str, "native")) {
+            } else if (strcmp(init_abi_type_str, "native") == 0) {
                 printk(KMT_WARNING, "Core", "Useless usage of `init-abi`: `native` is already selected");
                 init_abi_type = 0;
             } else {
