@@ -174,3 +174,23 @@ int vfs_link(const char* oldpath, const char* newpath) {
 
     return parent->ops->link(parent, name, target);
 }
+
+int vfs_readlink(const char* path, char* buffer, uint64_t size, uint64_t* length) {
+    if (!path || !path[0]) return -VFS_ENOENT;
+    if (!buffer || !length) return -VFS_EINVAL;
+
+    char norm[PATH_MAX];
+    int err = vfs_normalize_path(path, norm);
+    if (err) return err;
+
+    if (strcmp(norm, "/") == 0) return -VFS_EINVAL;
+
+    char name[NAME_MAX + 1];
+    vnode_t* parent = 0;
+    err = lookup_parent(norm, name, &parent);
+    if (err) return err;
+
+    if (!parent->ops || !parent->ops->readlink) return -VFS_EINVAL;
+
+    return parent->ops->readlink(parent, name, buffer, size, length);
+}

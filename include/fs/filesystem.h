@@ -26,6 +26,7 @@ int vfs_open(const char *path, int flags, vnode_t **result);
 int vfs_mkdir(const char *path);
 int vfs_unlink(const char *path, bool rmdir);
 int vfs_link(const char *oldpath, const char *newpath);
+int vfs_readlink(const char *path, char *buffer, uint64_t size, uint64_t *length);
 
 extern filesystem_driver_t ramfs_driver;
 extern filesystem_driver_t tarfs_driver;

@@ -283,6 +283,10 @@ SYSCALL_DEFINE_LINUX(fstat) {
             kstat.st_size = 0;
             kstat.st_blocks = 0;
             kstat.st_blksize = 4096;
+        } else if (vnode->type == VNODE_TYPE_CHR) {
+            kstat.st_mode = 020000 | 0666;
+            kstat.st_size = 0;
+            kstat.st_blocks = 0;
         } else {
             kstat.st_mode = 0100000 | 0644;
         }
@@ -559,6 +563,8 @@ SYSCALL_DEFINE_LINUX(access) {
     uint32_t st_mode;
     if (vnode->type == VNODE_TYPE_DIR) {
         st_mode = 0040000 | 0755;
+    } else if (vnode->type == VNODE_TYPE_CHR) {
+        st_mode = 020000 | 0666;
     } else {
         st_mode = 0100000 | 0644;
     }
@@ -610,6 +616,10 @@ SYSCALL_DEFINE_LINUX(newfstatat) {
 
     if (vnode->type == VNODE_TYPE_DIR) {
         kstat.st_mode = 0040000 | 0755;
+    } else if (vnode->type == VNODE_TYPE_CHR) {
+        kstat.st_mode = 020000 | 0666;
+        kstat.st_size = 0;
+        kstat.st_blocks = 0;
     } else {
         kstat.st_mode = 0100000 | 0644;
     }
@@ -874,6 +884,8 @@ extern SYSCALL_DEFINE_LINUX(fcntl);
 extern SYSCALL_DEFINE_LINUX(unlinkat);
 extern SYSCALL_DEFINE_LINUX(link);
 extern SYSCALL_DEFINE_LINUX(linkat);
+extern SYSCALL_DEFINE_LINUX(readlink);
+extern SYSCALL_DEFINE_LINUX(readlinkat);
 extern SYSCALL_DEFINE_LINUX(unlink);
 extern SYSCALL_DEFINE_LINUX(rmdir);
 extern SYSCALL_DEFINE_LINUX(epoll_create1);
@@ -942,6 +954,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [84]  = syscall_linux_rmdir,
     [86]  = syscall_linux_link,
     [87]  = syscall_linux_unlink,
+    [89]  = syscall_linux_readlink,
     [109] = syscall_linux_setpgid,
     [111] = syscall_linux_getpgrp,
     [112] = syscall_linux_setsid,
@@ -980,6 +993,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [258] = syscall_linux_mkdirat,
     [263] = syscall_linux_unlinkat,
     [265] = syscall_linux_linkat,
+    [267] = syscall_linux_readlinkat,
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
     [281] = syscall_linux_epoll_pwait,
@@ -1036,6 +1050,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [34]  = syscall_linux_mkdirat,
     [35]  = syscall_linux_unlinkat,
     [37]  = syscall_linux_linkat,
+    [78]  = syscall_linux_readlinkat,
     [39]  = syscall_linux_umount2,
     [40]  = syscall_linux_mount,
     [49]  = syscall_linux_chdir,

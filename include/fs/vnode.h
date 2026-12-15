@@ -38,7 +38,8 @@ typedef enum {
     VNODE_TYPE_FILE = 0,
     VNODE_TYPE_DIR = 1,
     VNODE_TYPE_FIFO = 2,
-    VNODE_TYPE_SOCKET = 3
+    VNODE_TYPE_SOCKET = 3,
+    VNODE_TYPE_CHR = 4
 } vnode_type_t;
 
 struct vnode;
@@ -61,6 +62,7 @@ typedef struct vnode_ops {
     int (*readdir)(struct vnode *node, uint64_t index, vfs_dirent_t *entry);
     int (*unlink)(struct vnode *parent, const char *name, bool dir);
     int (*link)(struct vnode *parent, const char *name, struct vnode *target);
+    int (*readlink)(struct vnode *parent, const char *name, char *buffer, uint64_t size, uint64_t *length);
     void (*ref)(struct vnode *node);
     void (*release)(struct vnode *node);
     short (*poll)(struct vnode *node, short events);

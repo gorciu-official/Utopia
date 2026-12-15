@@ -218,6 +218,22 @@ static int tarfs_write(vnode_t* n, const void* b, uint64_t s, uint64_t o, uint64
     return -1;
 }
 
+static int tarfs_readlink(vnode_t* parent, const char* name, char* buffer, uint64_t size, uint64_t* length) {
+    tarfs_node_t* dir = vnode_to_tarfs(parent);
+    if (dir->vnode.type != VNODE_TYPE_DIR) return -VFS_ENOTDIR;
+
+    tarfs_node_t* node = tarfs_find_child(dir, name, (int)strlen(name));
+    if (!node) return -VFS_ENOENT;
+    if (!node->is_symlink) return -VFS_EINVAL;
+
+    uint64_t len = strlen(node->link_target);
+    if (len > size) len = size;
+
+    memcpy(buffer, node->link_target, len);
+    *length = len;
+    return 0;
+}
+
 static vnode_ops_t tarfs_ops = {
     .lookup  = tarfs_lookup,
     .create  = tarfs_create,
@@ -225,6 +241,7 @@ static vnode_ops_t tarfs_ops = {
     .read    = tarfs_read,
     .write   = tarfs_write,
     .readdir = tarfs_readdir,
+    .readlink = tarfs_readlink,
 };
 
 static int tarfs_build_path(const tar_header_t* hdr, char* out, int cap) {

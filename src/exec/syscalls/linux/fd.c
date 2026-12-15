@@ -219,6 +219,45 @@ SYSCALL_DEFINE_LINUX(link) {
     return SCRC(do_link(process, VFS_AT_FDCWD, (const char*)regs->arg1, VFS_AT_FDCWD, (const char*)regs->arg2));
 }
 
+static int do_readlink(process_t* process, int dirfd, const char* upath, char* ubuffer, int64_t bufsiz) {
+    if (!upath || !ubuffer) return -EFAULT;
+    if (bufsiz <= 0) return -EINVAL;
+
+    char path[VFS_PATH_MAX];
+    int plen = strncpy_from_user(process, path, upath, VFS_PATH_MAX);
+    if (plen < 0) return plen == -UACCESS_ENAMETOOLONG ? -ENAMETOOLONG : -EFAULT;
+    if (!path[0]) return -ENOENT;
+
+    char resolved[VFS_PATH_MAX];
+    int res = process_resolve_at(process, dirfd, path, resolved);
+    if (res != 0) return res;
+
+    char target[VFS_PATH_MAX];
+    uint64_t length = 0;
+    uint64_t capacity = (uint64_t)bufsiz < sizeof(target) ? (uint64_t)bufsiz : sizeof(target);
+
+    res = vfs_readlink(resolved, target, capacity, &length);
+    dprintk("Syscall", "readlink %s, code %d", resolved, res);
+    if (res != 0) return res;
+
+    if (copy_to_user(process, ubuffer, target, length) != 0) return -EFAULT;
+    return (int)length;
+}
+
+SYSCALL_DEFINE_LINUX(readlinkat) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_readlink(process, (int)regs->arg1, (const char*)regs->arg2, (char*)regs->arg3, (int64_t)regs->arg4));
+}
+
+SYSCALL_DEFINE_LINUX(readlink) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_readlink(process, VFS_AT_FDCWD, (const char*)regs->arg1, (char*)regs->arg2, (int64_t)regs->arg3));
+}
+
 SYSCALL_DEFINE_LINUX(rmdir) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
