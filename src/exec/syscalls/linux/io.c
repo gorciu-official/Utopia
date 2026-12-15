@@ -387,25 +387,33 @@ SYSCALL_DEFINE_LINUX(ioctl) {
     return SCRC(0);
 }
 
+static int do_mkdir(process_t* process, int dfd, const char* upath) {
+    char path[VFS_PATH_MAX];
+    if (!upath) return -EFAULT;
+    int plen = strncpy_from_user(process, path, upath, VFS_PATH_MAX);
+    if (plen < 0) return plen == -UACCESS_ENAMETOOLONG ? -ENAMETOOLONG : -EFAULT;
+
+    char resolved[VFS_PATH_MAX];
+    int res = process_resolve_at(process, dfd, path, resolved);
+    if (res != 0) return res;
+
+    res = vfs_mkdir(resolved);
+    dprintk("Syscall", "mkdir %s (%s), code %d", path, resolved, res);
+    return res;
+}
+
+SYSCALL_DEFINE_LINUX(mkdir) {
+    (void)thread;
+    if (!process) return SCRC(-EINVAL);
+
+    return SCRC(do_mkdir(process, VFS_AT_FDCWD, (const char*)regs->arg1));
+}
+
 SYSCALL_DEFINE_LINUX(mkdirat) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
-    int dfd = (int)regs->arg1;
-    const char* upath = (const char*)regs->arg2;
-
-    char path[VFS_PATH_MAX];
-    if (!upath) return SCRC(-EFAULT);
-    int plen = strncpy_from_user(process, path, upath, VFS_PATH_MAX);
-    if (plen < 0) return SCRC(plen == -UACCESS_ENAMETOOLONG ? -ENAMETOOLONG : -EFAULT);
-
-    char resolved[VFS_PATH_MAX];
-    int res = process_resolve_at(process, dfd, path, resolved);
-    if (res != 0) return SCRC(res);
-
-    res = vfs_mkdir(resolved);
-    dprintk("Syscall", "mkdirat %s (%s), code %d", path, resolved, res);
-    return SCRC(res);
+    return SCRC(do_mkdir(process, (int)regs->arg1, (const char*)regs->arg2));
 }
 
 SYSCALL_DEFINE_LINUX(prlimit64) {

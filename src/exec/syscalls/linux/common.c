@@ -69,7 +69,7 @@ SYSCALL_DEFINE_LINUX(lseek) {
     if (!vnode)
         return SCRC(-EBADF);
 
-    if (vnode->type == VNODE_TYPE_FIFO || vnode_is_console(vnode))
+    if (vnode->type == VNODE_TYPE_FIFO || vnode->type == VNODE_TYPE_SOCKET || vnode_is_console(vnode))
         return SCRC(-ESPIPE);
 
     int64_t new_offset;
@@ -273,6 +273,11 @@ SYSCALL_DEFINE_LINUX(fstat) {
             kstat.st_size = 0;
             kstat.st_blocks = 0;
             kstat.st_blksize = 1024;
+        } else if (vnode->type == VNODE_TYPE_SOCKET) {
+            kstat.st_mode = 0140000 | 0600;
+            kstat.st_size = 0;
+            kstat.st_blocks = 0;
+            kstat.st_blksize = 4096;
         } else if (vnode->type == VNODE_TYPE_FIFO) {
             kstat.st_mode = 0010000 | 0600;
             kstat.st_size = 0;
@@ -843,6 +848,7 @@ extern SYSCALL_DEFINE_LINUX(writev);
 extern SYSCALL_DEFINE_LINUX(ioctl);
 extern SYSCALL_DEFINE_LINUX(mount);
 extern SYSCALL_DEFINE_LINUX(umount2);
+extern SYSCALL_DEFINE_LINUX(mkdir);
 extern SYSCALL_DEFINE_LINUX(mkdirat);
 extern SYSCALL_DEFINE_LINUX(chdir);
 extern SYSCALL_DEFINE_LINUX(fchdir);
@@ -877,6 +883,16 @@ extern SYSCALL_DEFINE_LINUX(timerfd_create);
 extern SYSCALL_DEFINE_LINUX(timerfd_settime);
 extern SYSCALL_DEFINE_LINUX(timerfd_gettime);
 
+extern SYSCALL_DEFINE_LINUX(socket);
+extern SYSCALL_DEFINE_LINUX(socketpair);
+extern SYSCALL_DEFINE_LINUX(bind);
+extern SYSCALL_DEFINE_LINUX(listen);
+extern SYSCALL_DEFINE_LINUX(connect);
+extern SYSCALL_DEFINE_LINUX(accept);
+extern SYSCALL_DEFINE_LINUX(accept4);
+extern SYSCALL_DEFINE_LINUX(sendto);
+extern SYSCALL_DEFINE_LINUX(recvfrom);
+
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 static const syscall_fn_t syscall_linux_table[] = {
     [0]   = syscall_linux_read,
@@ -899,6 +915,15 @@ static const syscall_fn_t syscall_linux_table[] = {
     [22]  = syscall_linux_pipe,
     [34]  = syscall_linux_pause,
     [39]  = syscall_linux_getpid,
+    [41] = syscall_linux_socket,
+    [42] = syscall_linux_connect,
+    [43] = syscall_linux_accept,
+    [44] = syscall_linux_sendto,
+    [45] = syscall_linux_recvfrom,
+    [49] = syscall_linux_bind,
+    [50] = syscall_linux_listen,
+    [53] = syscall_linux_socketpair,
+    [288] = syscall_linux_accept4,
     [62]  = syscall_linux_kill,
     [56]  = syscall_linux_clone,
     [57]  = syscall_linux_fork,
@@ -913,6 +938,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [79]  = syscall_linux_getcwd,
     [80]  = syscall_linux_chdir,
     [81]  = syscall_linux_fchdir,
+    [83]  = syscall_linux_mkdir,
     [84]  = syscall_linux_rmdir,
     [86]  = syscall_linux_link,
     [87]  = syscall_linux_unlink,
@@ -988,6 +1014,15 @@ SYSCALL_ABI_DEFINE(linux, syscall_linux_table, syscall_linux_to_sregs, syscall_s
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
 static const syscall_fn_t syscall_linux_table[] = {
     [17]  = syscall_linux_getcwd,
+    [198] = syscall_linux_socket,
+    [199] = syscall_linux_socketpair,
+    [200] = syscall_linux_bind,
+    [201] = syscall_linux_listen,
+    [202] = syscall_linux_accept,
+    [203] = syscall_linux_connect,
+    [206] = syscall_linux_sendto,
+    [207] = syscall_linux_recvfrom,
+    [242] = syscall_linux_accept4,
     [23]  = syscall_linux_dup,
     [20]  = syscall_linux_epoll_create1,
     [21]  = syscall_linux_epoll_ctl,

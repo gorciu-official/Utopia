@@ -154,6 +154,10 @@ struct winsize {
 #define ERANGE       34
 #define ENAMETOOLONG 36
 #define ENOSYS       38
+#define ENOTSOCK         88
+#define EPROTONOSUPPORT  93
+#define ESOCKTNOSUPPORT  94
+#define EAFNOSUPPORT     97
 
 #define DT_UNKNOWN  0
 #define DT_FIFO     1

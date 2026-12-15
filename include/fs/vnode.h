@@ -37,7 +37,8 @@
 typedef enum {
     VNODE_TYPE_FILE = 0,
     VNODE_TYPE_DIR = 1,
-    VNODE_TYPE_FIFO = 2
+    VNODE_TYPE_FIFO = 2,
+    VNODE_TYPE_SOCKET = 3
 } vnode_type_t;
 
 struct vnode;
