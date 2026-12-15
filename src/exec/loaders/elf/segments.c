@@ -95,7 +95,7 @@ static elf_load_status_t map_page(const elf_image_t *image, const elf64_phdr_t *
 static elf_load_status_t map_segment(const elf_image_t *image, const elf64_phdr_t *ph,
                                      uint64_t *l4_table, uint64_t load_bias,
                                      uint64_t *previous_flags, uint64_t *lowest, uint64_t *highest) {
-    if (!elf_range_within(ph->p_offset, ph->p_filesz, image->size)) return ELF_ERR_TRUNCATED;
+    if (ph->p_filesz && !elf_range_within(ph->p_offset, ph->p_filesz, image->size)) return ELF_ERR_TRUNCATED;
     if (ph->p_filesz > ph->p_memsz) return ELF_ERR_TRUNCATED;
 
     uint64_t segment_vaddr;
