@@ -2,7 +2,6 @@
 #include <lib/screen.h>
 #include <arch/common.h>
 #include <drivers/clock.h>
-#include <lib/extensions.h>
 #include <kernel/panic.h>
 
 extern void arch_init_interrupts(void);
@@ -10,10 +9,6 @@ extern void arch_init_interrupts_cpu(void);
 extern void arch_enable_interrupts(void);
 
 uint8_t ap_alive_table[1];
-
-clock_device_t* arch_clock_devices_list[] = {};
-
-size_t arch_clock_devices_count = countof(arch_clock_devices_list);
 
 // a hacky way to do setup lol
 void arch_incredibly_early_setup(void) {

@@ -10,7 +10,11 @@ endif
 
 QEMU_RAM ?= 4G
 
-QEMU_FLAGS := -cdrom $(ISO_FILE) -serial stdio -m $(QEMU_RAM)
+QEMU_FLAGS := -serial stdio -m $(QEMU_RAM)
+
+ifneq ($(ARCH),aarch64)
+    QEMU_FLAGS += -cdrom $(ISO_FILE)
+endif
 
 # smp
 
@@ -36,9 +40,10 @@ ifeq ($(ARCH),riscv64)
 endif
 
 ifeq ($(ARCH),aarch64)
-    QEMU_FLAGS += -machine virt -device ramfb
+    QEMU_FLAGS += -machine virt  -cpu cortex-a72 -device ramfb
     QEMU_FLAGS += -drive if=pflash,format=raw,unit=0,file=target/third-party.aarch64.edk2/AA64_VIRT_CODE.fd,readonly=on
     QEMU_FLAGS += -drive if=pflash,format=raw,unit=1,file=target/third-party.aarch64.edk2/AA64_VIRT_VARS.fd
+    QEMU_FLAGS += -device virtio-blk-device,drive=iso0 -drive id=iso0,file=$(ISO_FILE),if=none,format=raw,readonly=on
 endif
 
 ifeq ($(DISPLAY), false)

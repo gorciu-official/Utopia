@@ -2,7 +2,7 @@
 
 #include <exec/scheduler.h>
 #include <lib/spinlock.h>
-#include <net/unix_socket.h>
+#include <exec/unix/socket.h>
 
 #define UNIX_BACKLOG_MAX 8
 #define UNIX_MAX_BOUND   32

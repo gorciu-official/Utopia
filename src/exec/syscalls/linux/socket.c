@@ -4,7 +4,7 @@
 #include <lib/string.h>
 #include <mm/pmm.h>
 #include <mm/user.h>
-#include <net/unix_socket.h>
+#include <exec/unix/socket.h>
 
 #include "../common.h"
 #include "common.h"
