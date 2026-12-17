@@ -9,7 +9,7 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
 - [X] `nsh` ([this thingy](https://github.com/na-razie-bez-nicku/nsh/tree/main))
 - [X] `bash`
 - [X] `python3`
-- [ ] `fbDOOM`
+- [X] `fbDOOM`
 - [ ] `Xorg`
 - [ ] `gcc` and `ld`
 - [ ] `gmake`
