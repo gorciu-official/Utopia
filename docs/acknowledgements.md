@@ -4,7 +4,9 @@ This kernel was created with the help of these resources:
 
 **Wikis and similar resources**:
 
-- both the [original wiki.osdev.org](https://wiki.osdev.org) and [its osdev.wiki fork](https://osdev.wiki)
+- both the [original wiki.osdev.org](https://wiki.osdev.org) and [its os-dev.wiki fork](https://os-dev.wiki)[^1]
+
+[^1]: What the fuck... I have changed it from the original `osdev.wiki` as the owner of that domain (a.k.a. Mintsuki) has decided to put an advertisement to its Discord server and there is a drama on his Discord server. I honestly don't know what's happenning.
 
 **OSDev projects**:
 
