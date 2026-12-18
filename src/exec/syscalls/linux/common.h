@@ -144,6 +144,7 @@ struct winsize {
 #define EROFS        30
 #define ECHILD       10
 #define ENOEXEC      8
+#define ELOOP        40
 #define EBADF        9
 #define ENOMEM       12
 #define EACCES       13

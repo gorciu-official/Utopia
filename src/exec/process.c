@@ -1,6 +1,6 @@
 #include <exec/scheduler.h>
 #include <exec/process.h>
-#include <exec/loaders/elf.h>
+#include <exec/loader.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <arch/memory.h>
@@ -463,7 +463,7 @@ fail_pt:
     return NULL;
 }
 
-void process_replace(process_t* proc, thread_t* thread, struct registers* frame, struct elf_prepared* prepared, const char* name) {
+void process_replace(process_t* proc, thread_t* thread, struct registers* frame, struct exec_prepared* prepared, const char* name) {
     (void)frame;
 
     uint64_t* old_pt = proc->page_table;

@@ -107,7 +107,7 @@ static size_t build_auxv(const elf_auxv_info_t *auxv, uint64_t random_address,
     return count;
 }
 
-int elf_build_stack(const create_elf_process_request_t *request, const elf_auxv_info_t *auxv,
+int elf_build_stack(const exec_request_t *request, const elf_auxv_info_t *auxv,
                     void *stack_base, size_t stack_size, uint64_t *out_sp) {
     elf_stack_builder_t builder = {
         .base = (uint8_t *)stack_base,

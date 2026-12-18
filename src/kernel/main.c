@@ -20,7 +20,7 @@
 
 #include <exec/scheduler.h>
 #include <exec/process.h>
-#include <exec/loaders/elf.h>
+#include <exec/loader.h>
 
 #include <kernel/panic.h>
 #include <kernel/cmdline.h>
@@ -149,7 +149,8 @@ void kmain(common_boot_structure_t* cbs) {
                 NULL
             };
 
-            int response = elf_start((create_elf_process_request_t){
+            int response = exec_start((exec_request_t){
+                .path = custom_init_path ?: "/init",
                 .image = {
                     .data = buffer,
                     .size = size

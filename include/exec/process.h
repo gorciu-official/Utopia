@@ -87,7 +87,7 @@ extern int process_resolve_at(process_t* proc, int dirfd, const char* path, char
 extern int process_chdir(process_t* proc, const char* resolved_path);
 
 struct registers;
-struct elf_prepared;
+struct exec_prepared;
 
 typedef struct {
     uint64_t child_stack;
@@ -98,4 +98,4 @@ typedef struct {
 
 process_t* process_clone(process_t* parent, thread_t* parent_thread, const struct registers* frame, const process_clone_opts_t* opts);
 
-void process_replace(process_t* proc, thread_t* thread, struct registers* frame, struct elf_prepared* prepared, const char* name);
+void process_replace(process_t* proc, thread_t* thread, struct registers* frame, struct exec_prepared* prepared, const char* name);

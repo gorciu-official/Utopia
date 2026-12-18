@@ -1,6 +1,6 @@
 #include <exec/scheduler.h>
 #include <exec/process.h>
-#include <exec/loaders/elf.h>
+#include <exec/loader.h>
 #include <constants.h>
 #include <arch/common.h>
 #include <arch/memory.h>
@@ -215,8 +215,9 @@ fail:
     return err;
 }
 
-static create_elf_process_request_t own_exec_request(const own_exec_args_t* a, uint64_t conv) {
-    return (create_elf_process_request_t){
+static exec_request_t own_exec_request(const own_exec_args_t* a, uint64_t conv) {
+    return (exec_request_t){
+        .path = a->path,
         .syscall_conv = (int)conv,
         .arg = 0,
         .image = { .data = a->image, .size = a->size },
@@ -236,7 +237,7 @@ SYSCALL_DEFINE_OWN(spawn) {
     int err = own_exec_load(process, regs, &a);
     if (err) return SCRC(err);
 
-    int response = elf_start(own_exec_request(&a, conv));
+    int response = exec_start(own_exec_request(&a, conv));
     own_exec_release(&a);
 
     return SCRC(response != 0 ? SYSCALL_OWN_ERR_BAD_EXEC : 0);
@@ -254,10 +255,10 @@ SYSCALL_DEFINE_OWN(become) {
     int err = own_exec_load(process, regs, &a);
     if (err) return SCRC(err);
 
-    create_elf_process_request_t req = own_exec_request(&a, conv);
-    elf_prepared_t prepared;
+    exec_request_t req = own_exec_request(&a, conv);
+    exec_prepared_t prepared;
 
-    if (elf_prepare(&req, &prepared) != 0) {
+    if (exec_prepare(&req, &prepared) != EXEC_OK) {
         own_exec_release(&a);
         return SCRC(SYSCALL_OWN_ERR_BAD_EXEC);
     }

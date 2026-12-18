@@ -3,7 +3,7 @@
 #include <mm/pmm.h>
 #include <mm/user.h>
 
-#include <exec/loaders/elf.h>
+#include <exec/loader.h>
 
 #include <fs/filesystem.h>
 
@@ -80,6 +80,16 @@ static int exec_copy_strvec(process_t* proc, char* const* user_vec,
     return 0;
 }
 
+static int exec_status_to_errno(exec_status_t status) {
+    switch (status) {
+    case EXEC_OK: return 0;
+    case EXEC_ERR_NO_INTERPRETER: return -ENOENT;
+    case EXEC_ERR_TOO_DEEP: return -ELOOP;
+    case EXEC_ERR_NO_MEMORY: return -ENOMEM;
+    default: return -ENOEXEC;
+    }
+}
+
 SYSCALL_DEFINE_LINUX(execve) {
     if (!process || !thread || !regs->frame) return SCRC(-EINVAL);
 
@@ -101,8 +111,8 @@ SYSCALL_DEFINE_LINUX(execve) {
     int err = 0;
     vnode_t* node = NULL;
     uint64_t size = 0, total = 0;
-    create_elf_process_request_t req;
-    elf_prepared_t prepared;
+    exec_request_t req;
+    exec_prepared_t prepared;
     const char* base = NULL;
 
     size_t budget = EXEC_MAX_ARG_BYTES;
@@ -136,7 +146,7 @@ SYSCALL_DEFINE_LINUX(execve) {
     }
 
     size = node->size;
-    if (size < 4) {
+    if (size < 2) {
         err = -ENOEXEC; goto out;
     }
 
@@ -155,15 +165,15 @@ SYSCALL_DEFINE_LINUX(execve) {
         goto out;
     }
 
-    req = (create_elf_process_request_t){
+    req = (exec_request_t){
+        .path = path,
         .syscall_conv = process->syscall_conv,
         .image = { .data = image, .size = size },
         .args  = { .envp = envp, .argc = argc, .argv = argv }
     };
 
-    if (elf_prepare(&req, &prepared) != 0) {
-        err = -ENOEXEC; goto out;
-    }
+    err = exec_status_to_errno(exec_prepare(&req, &prepared));
+    if (err) goto out;
 
     base = path;
     for (const char* c = path; *c; c++) if (*c == '/' && c[1]) base = c + 1;

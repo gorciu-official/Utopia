@@ -45,25 +45,11 @@ static thread_stack_t *create_user_stack(uint64_t *l4_table) {
     return stack;
 }
 
-void elf_prepared_destroy(elf_prepared_t *prepared) {
-    if (!prepared) return;
-
-    if (prepared->l4) free_page_table(prepared->l4);
-    vm_page_list_free(&prepared->pages);
-
-    if (prepared->stack) {
-        if (prepared->stack->base) free(prepared->stack->base);
-        free(prepared->stack);
-    }
-
-    memset(prepared, 0, sizeof(*prepared));
-}
-
-int elf_prepare(const create_elf_process_request_t *request, elf_prepared_t *out) {
+static exec_status_t elf_prepare(const exec_request_t *request, exec_prepared_t *out) {
     memset(out, 0, sizeof(*out));
 
     uint64_t *l4 = clone_page_table();
-    if (!l4) return -1;
+    if (!l4) return EXEC_ERR_NO_MEMORY;
 
     elf_load_result_t main_result;
     elf_auxv_info_t auxv;
@@ -73,7 +59,7 @@ int elf_prepare(const create_elf_process_request_t *request, elf_prepared_t *out
     if (rc != 0) {
         free_image_pages(l4);
         free_page_table(l4);
-        return rc;
+        return EXEC_ERR_BAD_IMAGE;
     }
 
     out->l4 = l4;
@@ -92,34 +78,21 @@ int elf_prepare(const create_elf_process_request_t *request, elf_prepared_t *out
         goto fail;
 
     out->stack->ptr = (void *)(uintptr_t)out->sp;
-    return 0;
+    return EXEC_OK;
 
 fail:
-    elf_prepared_destroy(out);
-    return -1;
+    exec_prepared_destroy(out);
+    return EXEC_ERR_BAD_IMAGE;
 }
 
-int elf_start(create_elf_process_request_t request) {
-    elf_prepared_t prepared;
-    if (elf_prepare(&request, &prepared) != 0) return -1;
-
-    process_t *process = process_create("jakis-elf", (void (*)(void *))prepared.entry,
-                                        request.arg, 3, prepared.stack);
-    if (!process) {
-        elf_prepared_destroy(&prepared);
-        return -1;
-    }
-
-    if (process->page_table) free_page_table(process->page_table);
-    process->page_table = prepared.l4;
-    process->owned_pages = prepared.pages;
-
-    process->brk_start = prepared.brk_start;
-    process->brk_current = process->brk_start;
-    process->mmap_start = 0x400000000000;
-    process->mmap_current = process->mmap_start;
-    process->syscall_conv = request.syscall_conv;
-
-    scheduler_enqueue(process->main_thread);
-    return 0;
+static bool elf_matches(const exec_request_t *request) {
+    const uint8_t *data = request->image.data;
+    return request->image.size >= 4 &&
+        data[0] == ELF_MAG0 && data[1] == ELF_MAG1 && data[2] == ELF_MAG2 && data[3] == ELF_MAG3;
 }
+
+const exec_loader_t elf_loader = {
+    .name = "elf",
+    .matches = elf_matches,
+    .prepare = elf_prepare,
+};

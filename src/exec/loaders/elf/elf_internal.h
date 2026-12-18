@@ -74,5 +74,5 @@ int elf_apply_rela(const elf_image_t *image, uint64_t *l4_table, uint64_t load_b
 int elf_apply_relr(const elf_image_t *image, uint64_t *l4_table, uint64_t load_bias,
                    uint64_t table_vaddr, uint64_t table_size, uint64_t entry_size);
 
-int elf_build_stack(const create_elf_process_request_t *request, const elf_auxv_info_t *auxv,
+int elf_build_stack(const exec_request_t *request, const elf_auxv_info_t *auxv,
                     void *stack_base, size_t stack_size, uint64_t *out_sp);
