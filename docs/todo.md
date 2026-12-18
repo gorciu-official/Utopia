@@ -43,4 +43,4 @@ You may find some other tasks that can be done with the `git grep -ir "TODO"` co
 - [ ] Make internal kernel ABIs less dependent on Linux constants
 - [ ] Implement more CPU protections in x86_64 
     - [ ] SMAP
-    - [ ] SMEP
+    - [X] SMEP

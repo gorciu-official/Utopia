@@ -20,13 +20,12 @@ static inline void __cpuid_count(unsigned int level, unsigned int count,
 
 extern void arch_x86_64_boot_all_aps(uint8_t* core_apic_ids, int count);
 extern void arch_x86_64_gdt_init();
-extern void arch_x86_64_enable_umip(void);
+extern void arch_x86_64_enable_protections(void);
 extern void arch_x86_64_enable_simd_extensions(void);
 extern void arch_x86_64_init_syscall();
 extern void arch_x86_64_idt_init();
 extern void arch_x86_64_pic_remap(int offset1, int offset2);
 
-#define CPU_CR4_UMIP (1UL << 11)
 static inline unsigned long arch_x86_64_read_cr4(void) {
     unsigned long val;
     asm volatile ("mov %%cr4, %0" : "=r"(val));
