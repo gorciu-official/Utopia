@@ -23,7 +23,10 @@ struct unix_socket {
     vnode_t vnode;
     int refs;
     unix_state_t state;
-    char path[UNIX_PATH_MAX];
+    unix_address_t local;
+    unix_address_t peer;
+    uint32_t owner_pid;
+    uint32_t peer_pid;
     vnode_t* rx;
     vnode_t* tx;
     unix_socket_t* backlog[UNIX_BACKLOG_MAX];
@@ -40,4 +43,4 @@ void unix_unlock_irqrestore(unsigned long flags);
 
 void unix_registry_remove(unix_socket_t* sock);
 bool unix_registry_add(unix_socket_t* sock);
-unix_socket_t* unix_registry_find_listener(const char* path);
+unix_socket_t* unix_registry_find_listener(const unix_address_t* address);

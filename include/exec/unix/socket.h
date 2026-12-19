@@ -16,13 +16,26 @@
 
 typedef struct unix_socket unix_socket_t;
 
+typedef struct {
+    uint32_t length;
+    bool abstract;
+    char name[UNIX_PATH_MAX];
+} unix_address_t;
+
 unix_socket_t* unix_socket_create(void);
 void unix_socket_put(unix_socket_t* sock);
 
-int unix_socket_pair(unix_socket_t** first, unix_socket_t** second);
-int unix_socket_bind(unix_socket_t* sock, const char* path);
+void unix_socket_set_owner(unix_socket_t* sock, uint32_t pid);
+void unix_socket_local_address(unix_socket_t* sock, unix_address_t* out);
+void unix_socket_peer_address(unix_socket_t* sock, unix_address_t* out);
+uint32_t unix_socket_peer_pid(unix_socket_t* sock);
+bool unix_socket_is_listening(unix_socket_t* sock);
+bool unix_socket_is_connected(unix_socket_t* sock);
+
+int unix_socket_pair(unix_socket_t** first, unix_socket_t** second, uint32_t owner_pid);
+int unix_socket_bind(unix_socket_t* sock, const unix_address_t* address);
 int unix_socket_listen(unix_socket_t* sock, int backlog);
-int unix_socket_connect(unix_socket_t* sock, const char* path);
+int unix_socket_connect(unix_socket_t* sock, const unix_address_t* address);
 int unix_socket_accept(unix_socket_t* listener, unix_socket_t** accepted);
 
 bool vnode_is_unix_socket(const vnode_t* node);

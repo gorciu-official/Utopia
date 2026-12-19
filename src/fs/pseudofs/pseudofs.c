@@ -124,6 +124,17 @@ pseudofs_node_t* pseudofs_add_device(pseudofs_node_t* parent, const char* name, 
     return attach(parent, node);
 }
 
+pseudofs_node_t* pseudofs_add_symlink(pseudofs_node_t* parent, const char* name, const char* static_target) {
+    if (!is_dir(parent) || !name || !static_target) return 0;
+
+    pseudofs_node_t* node = node_new(parent->fs, name, VNODE_TYPE_FILE);
+    if (!node) return 0;
+
+    node->link_target = static_target;
+    node->dirent_type = VFS_DT_LNK;
+    return attach(parent, node);
+}
+
 void pseudofs_set_dynamic(pseudofs_node_t* dir, const pseudofs_dynamic_t* dynamic) {
     if (is_dir(dir)) dir->dynamic = dynamic;
 }
@@ -205,6 +216,16 @@ int pseudofs_add_device_at(pseudofs_t* fs, const char* path, vnode_t* target) {
     if (err) return err;
 
     return pseudofs_add_device(parent, leaf, target) ? 0 : -VFS_EEXIST;
+}
+
+int pseudofs_add_symlink_at(pseudofs_t* fs, const char* path, const char* static_target) {
+    pseudofs_node_t* parent;
+    char leaf[PSEUDOFS_NAME_MAX];
+
+    int err = resolve_parent(fs, path, &parent, leaf);
+    if (err) return err;
+
+    return pseudofs_add_symlink(parent, leaf, static_target) ? 0 : -VFS_EEXIST;
 }
 
 static pseudofs_node_t* detach_child(pseudofs_node_t* parent, const char* name) {
@@ -487,6 +508,25 @@ static int pseudofs_unlink(vnode_t* parent, const char* name, bool want_dir) {
     return 0;
 }
 
+static int pseudofs_readlink(vnode_t* parent, const char* name, char* buffer, uint64_t size, uint64_t* length) {
+    pseudofs_node_t* dir = to_node(parent);
+    if (!is_dir(dir)) return -VFS_ENOTDIR;
+
+    unsigned long flags = fs_lock(dir->fs);
+    pseudofs_node_t* child = find_child(dir, name);
+    const char* target = child ? child->link_target : 0;
+    fs_unlock(dir->fs, flags);
+
+    if (!child) return -VFS_ENOENT;
+    if (!target) return -VFS_EINVAL;
+
+    uint64_t target_length = strlen(target);
+    uint64_t copied = target_length < size ? target_length : size;
+    memcpy(buffer, target, copied);
+    *length = copied;
+    return 0;
+}
+
 static void pseudofs_ref(vnode_t* vnode) {
     __atomic_add_fetch(&to_node(vnode)->refs, 1, __ATOMIC_ACQ_REL);
 }
@@ -507,6 +547,7 @@ static const vnode_ops_t pseudofs_ops = {
     .write   = pseudofs_write,
     .readdir = pseudofs_readdir,
     .unlink  = pseudofs_unlink,
+    .readlink = pseudofs_readlink,
     .ref     = pseudofs_ref,
     .release = pseudofs_release
 };

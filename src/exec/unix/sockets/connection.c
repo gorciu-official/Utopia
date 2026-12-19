@@ -47,7 +47,7 @@ static void attach(unix_socket_t* sock, vnode_t* rx, vnode_t* tx) {
     sock->state = UNIX_STATE_CONNECTED;
 }
 
-int unix_socket_pair(unix_socket_t** first, unix_socket_t** second) {
+int unix_socket_pair(unix_socket_t** first, unix_socket_t** second, uint32_t owner_pid) {
     wiring_t wiring;
     if (wiring_create(&wiring) != 0) return -UNIX_ENOMEM;
 
@@ -62,6 +62,8 @@ int unix_socket_pair(unix_socket_t** first, unix_socket_t** second) {
         return -UNIX_ENOMEM;
     }
 
+    a->owner_pid = a->peer_pid = owner_pid;
+    b->owner_pid = b->peer_pid = owner_pid;
     attach(a, wiring.first_rx, wiring.first_tx);
     attach(b, wiring.second_rx, wiring.second_tx);
     *first = a;
@@ -69,14 +71,14 @@ int unix_socket_pair(unix_socket_t** first, unix_socket_t** second) {
     return 0;
 }
 
-int unix_socket_bind(unix_socket_t* sock, const char* path) {
+int unix_socket_bind(unix_socket_t* sock, const unix_address_t* address) {
     unsigned long flags = unix_lock_irqsave();
     int result = 0;
 
     if (sock->state != UNIX_STATE_NEW) {
         result = -UNIX_EINVAL;
     } else {
-        strcpy(sock->path, path);
+        sock->local = *address;
         result = unix_registry_add(sock) ? 0 : -UNIX_EADDRINUSE;
         if (result == 0) sock->state = UNIX_STATE_BOUND;
     }
@@ -107,12 +109,23 @@ static int check_can_connect(unix_socket_t* client, unix_socket_t* listener) {
     return 0;
 }
 
-static int enqueue_connection(unix_socket_t* client, unix_socket_t* server_half, wiring_t* wiring, const char* path) {
+static void link_peers(unix_socket_t* client, unix_socket_t* server_half, unix_socket_t* listener) {
+    server_half->local = listener->local;
+    server_half->peer = client->local;
+    server_half->owner_pid = listener->owner_pid;
+    server_half->peer_pid = client->owner_pid;
+
+    client->peer = listener->local;
+    client->peer_pid = listener->owner_pid;
+}
+
+static int enqueue_connection(unix_socket_t* client, unix_socket_t* server_half, wiring_t* wiring, const unix_address_t* address) {
     unsigned long flags = unix_lock_irqsave();
-    unix_socket_t* listener = unix_registry_find_listener(path);
+    unix_socket_t* listener = unix_registry_find_listener(address);
     int result = check_can_connect(client, listener);
 
     if (result == 0) {
+        link_peers(client, server_half, listener);
         listener->backlog[listener->backlog_count++] = server_half;
         attach(client, wiring->first_rx, wiring->first_tx);
         scheduler_wake_all(&listener->accept_wq);
@@ -122,7 +135,7 @@ static int enqueue_connection(unix_socket_t* client, unix_socket_t* server_half,
     return result;
 }
 
-int unix_socket_connect(unix_socket_t* sock, const char* path) {
+int unix_socket_connect(unix_socket_t* sock, const unix_address_t* address) {
     wiring_t wiring;
     if (wiring_create(&wiring) != 0) return -UNIX_ENOMEM;
 
@@ -135,7 +148,7 @@ int unix_socket_connect(unix_socket_t* sock, const char* path) {
     }
     attach(server_half, wiring.second_rx, wiring.second_tx);
 
-    int result = enqueue_connection(sock, server_half, &wiring, path);
+    int result = enqueue_connection(sock, server_half, &wiring, address);
     if (result != 0) {
         unix_socket_put(server_half);
         wiring_destroy_first(&wiring);

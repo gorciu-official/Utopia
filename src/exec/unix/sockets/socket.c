@@ -28,6 +28,30 @@ unix_socket_t* unix_socket_create(void) {
     return sock;
 }
 
+void unix_socket_set_owner(unix_socket_t* sock, uint32_t pid) {
+    sock->owner_pid = pid;
+}
+
+void unix_socket_local_address(unix_socket_t* sock, unix_address_t* out) {
+    *out = sock->local;
+}
+
+void unix_socket_peer_address(unix_socket_t* sock, unix_address_t* out) {
+    *out = sock->peer;
+}
+
+uint32_t unix_socket_peer_pid(unix_socket_t* sock) {
+    return sock->peer_pid;
+}
+
+bool unix_socket_is_listening(unix_socket_t* sock) {
+    return sock->state == UNIX_STATE_LISTENING;
+}
+
+bool unix_socket_is_connected(unix_socket_t* sock) {
+    return sock->state == UNIX_STATE_CONNECTED;
+}
+
 static void release_pipe_end(vnode_t* end) {
     if (end) end->ops->release(end);
 }

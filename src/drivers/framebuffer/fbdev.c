@@ -1,6 +1,7 @@
 #include <drivers/framebuffer.h>
 #include <fs/filesystem.h>
 #include <fs/devtmpfs.h>
+#include <fs/sysfs.h>
 #include <exec/process.h>
 #include <lib/screen.h>
 #include <lib/string.h>
@@ -217,4 +218,5 @@ void fbdev_register(void) {
 
     fbdev_node.size = fbdev_size();
     devtmpfs_register("fb0", &fbdev_node);
+    sysfs_register_platform_class_device("graphics", "fb0");
 }

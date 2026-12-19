@@ -266,30 +266,13 @@ SYSCALL_DEFINE_LINUX(fstat) {
         kstat.st_blksize = 4096;
         kstat.st_blocks = (vnode->size + 511) / 512;
 
-        if (vnode->type == VNODE_TYPE_DIR) {
-            kstat.st_mode = 0040000 | 0755;
-        } else if (vnode_is_console(vnode)) {
-            kstat.st_mode = 020000 | 0666;
+        kstat.st_mode = linux_vnode_stat_mode(vnode);
+        if (linux_vnode_has_no_size(vnode)) {
             kstat.st_size = 0;
             kstat.st_blocks = 0;
-            kstat.st_blksize = 1024;
-        } else if (vnode->type == VNODE_TYPE_SOCKET) {
-            kstat.st_mode = 0140000 | 0600;
-            kstat.st_size = 0;
-            kstat.st_blocks = 0;
-            kstat.st_blksize = 4096;
-        } else if (vnode->type == VNODE_TYPE_FIFO) {
-            kstat.st_mode = 0010000 | 0600;
-            kstat.st_size = 0;
-            kstat.st_blocks = 0;
-            kstat.st_blksize = 4096;
-        } else if (vnode->type == VNODE_TYPE_CHR) {
-            kstat.st_mode = 020000 | 0666;
-            kstat.st_size = 0;
-            kstat.st_blocks = 0;
-        } else {
-            kstat.st_mode = 0100000 | 0644;
         }
+        if (vnode_is_console(vnode))
+            kstat.st_blksize = 1024;
     }
 
     if (copy_to_user(process, ustat, &kstat, sizeof(kstat)) != 0)
@@ -560,14 +543,7 @@ SYSCALL_DEFINE_LINUX(access) {
         return SCRC(0);
     }
 
-    uint32_t st_mode;
-    if (vnode->type == VNODE_TYPE_DIR) {
-        st_mode = 0040000 | 0755;
-    } else if (vnode->type == VNODE_TYPE_CHR) {
-        st_mode = 020000 | 0666;
-    } else {
-        st_mode = 0100000 | 0644;
-    }
+    uint32_t st_mode = linux_vnode_stat_mode(vnode);
 
     if ((mode & R_OK) && !(st_mode & 0444)) return SCRC(-EACCES);
     if ((mode & W_OK) && !(st_mode & 0222)) return SCRC(-EACCES);
@@ -614,14 +590,10 @@ SYSCALL_DEFINE_LINUX(newfstatat) {
     kstat.st_blksize = 4096;
     kstat.st_blocks = (vnode->size + 511) / 512;
 
-    if (vnode->type == VNODE_TYPE_DIR) {
-        kstat.st_mode = 0040000 | 0755;
-    } else if (vnode->type == VNODE_TYPE_CHR) {
-        kstat.st_mode = 020000 | 0666;
+    kstat.st_mode = linux_vnode_stat_mode(vnode);
+    if (linux_vnode_has_no_size(vnode)) {
         kstat.st_size = 0;
         kstat.st_blocks = 0;
-    } else {
-        kstat.st_mode = 0100000 | 0644;
     }
 
     if (copy_to_user(process, ustatbuf, &kstat, sizeof(kstat)) != 0)
@@ -822,7 +794,7 @@ SYSCALL_DEFINE_LINUX(ppoll) {
     syscall_regs_t poll_regs = *regs;
     poll_regs.arg3 = (uint64_t)(int64_t)timeout_ms;
 
-    return syscall_linux_poll(regs, process, thread);
+    return syscall_linux_poll(&poll_regs, process, thread);
 }
 
 extern SYSCALL_DEFINE_LINUX(vfork);
@@ -904,6 +876,18 @@ extern SYSCALL_DEFINE_LINUX(accept);
 extern SYSCALL_DEFINE_LINUX(accept4);
 extern SYSCALL_DEFINE_LINUX(sendto);
 extern SYSCALL_DEFINE_LINUX(recvfrom);
+extern SYSCALL_DEFINE_LINUX(sendmsg);
+extern SYSCALL_DEFINE_LINUX(recvmsg);
+extern SYSCALL_DEFINE_LINUX(getsockopt);
+extern SYSCALL_DEFINE_LINUX(setsockopt);
+extern SYSCALL_DEFINE_LINUX(getsockname);
+extern SYSCALL_DEFINE_LINUX(getpeername);
+extern SYSCALL_DEFINE_LINUX(chmod);
+extern SYSCALL_DEFINE_LINUX(fchmod);
+extern SYSCALL_DEFINE_LINUX(fchmodat);
+extern SYSCALL_DEFINE_LINUX(chown);
+extern SYSCALL_DEFINE_LINUX(fchown);
+extern SYSCALL_DEFINE_LINUX(fchownat);
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
 static const syscall_fn_t syscall_linux_table[] = {
@@ -932,6 +916,19 @@ static const syscall_fn_t syscall_linux_table[] = {
     [43] = syscall_linux_accept,
     [44] = syscall_linux_sendto,
     [45] = syscall_linux_recvfrom,
+    [46] = syscall_linux_sendmsg,
+    [47] = syscall_linux_recvmsg,
+    [51] = syscall_linux_getsockname,
+    [52] = syscall_linux_getpeername,
+    [54] = syscall_linux_setsockopt,
+    [55] = syscall_linux_getsockopt,
+    [90] = syscall_linux_chmod,
+    [91] = syscall_linux_fchmod,
+    [92] = syscall_linux_chown,
+    [93] = syscall_linux_fchown,
+    [94] = syscall_linux_chown,
+    [260] = syscall_linux_fchownat,
+    [268] = syscall_linux_fchmodat,
     [49] = syscall_linux_bind,
     [50] = syscall_linux_listen,
     [53] = syscall_linux_socketpair,
@@ -967,6 +964,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [102] = syscall_linux_stub_unimplemented, // that is indeed correct. let me explain.
                                               // this returns 0 and 0 means root
     [107] = syscall_linux_stub_unimplemented,
+    [104] = syscall_linux_stub_unimplemented,
+    [105] = syscall_linux_stub_unimplemented,
+    [106] = syscall_linux_stub_unimplemented,
+    [108] = syscall_linux_stub_unimplemented,
     [158] = syscall_linux_arch_prctl,
     [162] = syscall_linux_sync,
     [165] = syscall_linux_mount,
@@ -1036,6 +1037,16 @@ static const syscall_fn_t syscall_linux_table[] = {
     [203] = syscall_linux_connect,
     [206] = syscall_linux_sendto,
     [207] = syscall_linux_recvfrom,
+    [204] = syscall_linux_getsockname,
+    [205] = syscall_linux_getpeername,
+    [208] = syscall_linux_setsockopt,
+    [209] = syscall_linux_getsockopt,
+    [211] = syscall_linux_sendmsg,
+    [212] = syscall_linux_recvmsg,
+    [52]  = syscall_linux_fchmod,
+    [53]  = syscall_linux_fchmodat,
+    [54]  = syscall_linux_fchownat,
+    [55]  = syscall_linux_fchown,
     [242] = syscall_linux_accept4,
     [23]  = syscall_linux_dup,
     [20]  = syscall_linux_epoll_create1,
@@ -1078,6 +1089,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [99]  = syscall_linux_stub_unimplemented,
     [174] = syscall_linux_stub_unimplemented,
     [175] = syscall_linux_stub_unimplemented,
+    [176] = syscall_linux_stub_unimplemented,
+    [177] = syscall_linux_stub_unimplemented,
+    [144] = syscall_linux_stub_unimplemented,
+    [146] = syscall_linux_stub_unimplemented,
     [101] = syscall_linux_nanosleep,
     [113] = syscall_linux_clock_gettime,
     [169] = syscall_linux_gettimeofday,

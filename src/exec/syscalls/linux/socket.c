@@ -8,6 +8,7 @@
 
 #include "../common.h"
 #include "common.h"
+#include "socket.h"
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
@@ -45,7 +46,7 @@ static int install_or_put(process_t* process, unix_socket_t* sock, int flags) {
     return fd;
 }
 
-static unix_socket_t* socket_from_fd(process_t* process, int fd, int* error) {
+unix_socket_t* socket_from_fd(process_t* process, int fd, int* error) {
     if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used) {
         *error = -EBADF;
         return NULL;
@@ -56,30 +57,53 @@ static unix_socket_t* socket_from_fd(process_t* process, int fd, int* error) {
     return sock;
 }
 
-static int read_unix_path(process_t* process, const void* uaddr, uint64_t len, char* out) {
+static int read_unix_address(process_t* process, const void* uaddr, uint64_t len, unix_address_t* out) {
     if (len <= sizeof(uint16_t) || len > sizeof(struct sockaddr_un)) return -EINVAL;
 
     struct sockaddr_un addr;
     memset(&addr, 0, sizeof(addr));
     if (!uaddr || copy_from_user(process, &addr, uaddr, len) != 0) return -EFAULT;
     if (addr.sun_family != AF_UNIX) return -EAFNOSUPPORT;
-    if (addr.sun_path[0] == '\0') return -EINVAL;
 
-    memcpy(out, addr.sun_path, UNIX_PATH_MAX);
-    out[UNIX_PATH_MAX - 1] = '\0';
+    uint64_t path_len = len - sizeof(uint16_t);
+    memset(out, 0, sizeof(*out));
+    out->abstract = addr.sun_path[0] == '\0';
+
+    if (out->abstract) {
+        if (path_len < 2) return -EINVAL;
+        out->length = path_len - 1;
+        memcpy(out->name, addr.sun_path + 1, out->length);
+        return 0;
+    }
+
+    while (out->length < path_len && addr.sun_path[out->length] != '\0')
+        out->length++;
+    memcpy(out->name, addr.sun_path, out->length);
     return 0;
 }
 
-static int write_peer_addr(process_t* process, void* uaddr, void* ulen) {
+static uint32_t encode_unix_address(const unix_address_t* address, struct sockaddr_un* out) {
+    memset(out, 0, sizeof(*out));
+    out->sun_family = AF_UNIX;
+    if (address->length == 0) return sizeof(uint16_t);
+
+    uint32_t offset = address->abstract ? 1 : 0;
+    memcpy(out->sun_path + offset, address->name, address->length);
+    return sizeof(uint16_t) + offset + address->length + (address->abstract ? 0 : 1);
+}
+
+int write_unix_address(process_t* process, const unix_address_t* address, void* uaddr, void* ulen) {
     if (!uaddr || !ulen) return 0;
 
     uint32_t capacity;
     if (copy_from_user(process, &capacity, ulen, sizeof(capacity)) != 0) return -EFAULT;
 
-    uint16_t family = AF_UNIX;
-    uint32_t written = sizeof(family);
-    if (capacity >= written && copy_to_user(process, uaddr, &family, sizeof(family)) != 0) return -EFAULT;
-    if (copy_to_user(process, ulen, &written, sizeof(written)) != 0) return -EFAULT;
+    struct sockaddr_un encoded;
+    uint32_t total = encode_unix_address(address, &encoded);
+    uint32_t copied = total < capacity ? total : capacity;
+
+    if (copied && copy_to_user(process, uaddr, &encoded, copied) != 0) return -EFAULT;
+    if (copy_to_user(process, ulen, &total, sizeof(total)) != 0) return -EFAULT;
     return 0;
 }
 
@@ -99,6 +123,7 @@ SYSCALL_DEFINE_LINUX(socket) {
 
     unix_socket_t* sock = unix_socket_create();
     if (!sock) return SCRC(-ENOMEM);
+    unix_socket_set_owner(sock, process->pid);
 
     return SCRC(install_or_put(process, sock, type));
 }
@@ -131,7 +156,7 @@ SYSCALL_DEFINE_LINUX(socketpair) {
 
     unix_socket_t* first;
     unix_socket_t* second;
-    int err = unix_socket_pair(&first, &second);
+    int err = unix_socket_pair(&first, &second, process->pid);
     if (err) return SCRC(err);
 
     int fds[2];
@@ -154,11 +179,11 @@ SYSCALL_DEFINE_LINUX(bind) {
     unix_socket_t* sock = socket_from_fd(process, (int)regs->arg1, &err);
     if (!sock) return SCRC(err);
 
-    char path[UNIX_PATH_MAX];
-    err = read_unix_path(process, (const void*)regs->arg2, regs->arg3, path);
+    unix_address_t address;
+    err = read_unix_address(process, (const void*)regs->arg2, regs->arg3, &address);
     if (err) return SCRC(err);
 
-    return SCRC(unix_socket_bind(sock, path));
+    return SCRC(unix_socket_bind(sock, &address));
 }
 
 SYSCALL_DEFINE_LINUX(listen) {
@@ -180,11 +205,11 @@ SYSCALL_DEFINE_LINUX(connect) {
     unix_socket_t* sock = socket_from_fd(process, (int)regs->arg1, &err);
     if (!sock) return SCRC(err);
 
-    char path[UNIX_PATH_MAX];
-    err = read_unix_path(process, (const void*)regs->arg2, regs->arg3, path);
+    unix_address_t address;
+    err = read_unix_address(process, (const void*)regs->arg2, regs->arg3, &address);
     if (err) return SCRC(err);
 
-    return SCRC(unix_socket_connect(sock, path));
+    return SCRC(unix_socket_connect(sock, &address));
 }
 
 static int do_accept(process_t* process, syscall_regs_t* regs, int flags) {
@@ -198,7 +223,9 @@ static int do_accept(process_t* process, syscall_regs_t* regs, int flags) {
     err = unix_socket_accept(listener, &accepted);
     if (err) return err;
 
-    err = write_peer_addr(process, (void*)regs->arg2, (void*)regs->arg3);
+    unix_address_t peer;
+    unix_socket_peer_address(accepted, &peer);
+    err = write_unix_address(process, &peer, (void*)regs->arg2, (void*)regs->arg3);
     if (err) {
         unix_socket_put(accepted);
         return err;

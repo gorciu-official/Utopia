@@ -215,8 +215,9 @@ SYSCALL_DEFINE_LINUX(epoll_pwait) {
 
     epoll_t* ep = epoll_from_fd(process, (int)regs->arg1);
     if (!ep) return SCRC(-EBADF);
-    if (maxevents <= 0 || maxevents > MAX_FILES_PER_PROCESS) return SCRC(-EINVAL);
+    if (maxevents <= 0) return SCRC(-EINVAL);
     if (!uevents) return SCRC(-EFAULT);
+    if (maxevents > MAX_FILES_PER_PROCESS) maxevents = MAX_FILES_PER_PROCESS;
 
     struct epoll_event ready[MAX_FILES_PER_PROCESS];
     uint64_t deadline = clock_get_ns_time() + (uint64_t)(timeout_ms > 0 ? timeout_ms : 0) * NS_PER_MS;

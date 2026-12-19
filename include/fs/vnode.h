@@ -77,6 +77,9 @@ typedef struct vnode {
     uint64_t size;
     uint32_t nlink;
 
+    uint32_t mode;
+    bool mode_set;
+
     struct filesystem_mount *mount;
     void *fs_private;
 } vnode_t;

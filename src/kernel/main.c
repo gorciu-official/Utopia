@@ -16,6 +16,7 @@
 
 #include <fs/filesystem.h>
 #include <fs/devtmpfs.h>
+#include <fs/sysfs.h>
 #include <fs/procfs.h>
 
 #include <exec/scheduler.h>
@@ -108,6 +109,7 @@ void kmain(common_boot_structure_t* cbs) {
     vfs_register_driver(&ramfs_driver);
     vfs_register_driver(&tarfs_driver);
     devtmpfs_init();
+    sysfs_init();
     procfs_init(cbs->cmdline);
     if (cbs->modules.initramfs_addr != NULL) {
         tarfs_set_image(cbs->modules.initramfs_addr, cbs->modules.initramfs_size);

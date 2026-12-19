@@ -40,6 +40,7 @@ typedef struct pseudofs_node {
     struct pseudofs_node* next;
 
     vnode_t* target;
+    const char* link_target;
     pseudofs_show_fn show;
     pseudofs_store_fn store;
     void* ctx;
@@ -69,5 +70,6 @@ void pseudofs_set_dynamic(pseudofs_node_t* dir, const pseudofs_dynamic_t* dynami
 
 int pseudofs_add_file_at(pseudofs_t* fs, const char* path, pseudofs_show_fn show, pseudofs_store_fn store, void* ctx);
 int pseudofs_add_device_at(pseudofs_t* fs, const char* path, vnode_t* target);
+int pseudofs_add_symlink_at(pseudofs_t* fs, const char* path, const char* static_target);
 pseudofs_node_t* pseudofs_add_dir_at(pseudofs_t* fs, const char* path);
 int pseudofs_remove_at(pseudofs_t* fs, const char* path);

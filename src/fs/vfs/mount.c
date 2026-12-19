@@ -23,7 +23,6 @@ static const struct {
     const char* backing;
 } g_fs_aliases[] = {
     { "tmpfs",      "ramfs" },
-    { "sysfs",      "ramfs" },
     { "devpts",     "ramfs" },
     { "cgroup",     "ramfs" },
     { "cgroup2",    "ramfs" },

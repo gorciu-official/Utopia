@@ -2,6 +2,7 @@
 
 #include <types.h>
 #include <config.h>
+#include <fs/vnode.h>
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
@@ -74,6 +75,9 @@ struct stat {
     int64_t  __unused[3];
 }__attribute__((packed));
 #endif
+
+uint32_t linux_vnode_stat_mode(const vnode_t* vnode);
+bool linux_vnode_has_no_size(const vnode_t* vnode);
 
 struct linux_dirent64 {
     uint64_t        d_ino;
