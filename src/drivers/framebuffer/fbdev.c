@@ -11,6 +11,8 @@
 #define FBIOGET_VSCREENINFO 0x4600
 #define FBIOPUT_VSCREENINFO 0x4601
 #define FBIOGET_FSCREENINFO 0x4602
+#define FBIOGETCMAP         0x4604
+#define FBIOPUTCMAP         0x4605
 #define FBIOPAN_DISPLAY     0x4606
 #define FBIOBLANK           0x4611
 
@@ -178,6 +180,9 @@ static int fbdev_ioctl(vnode_t* node, process_t* proc, unsigned long cmd, void* 
             return -VFS_EINVAL;
         return 0;
     }
+    case FBIOGETCMAP:
+    case FBIOPUTCMAP:
+        return arg ? 0 : -VFS_EFAULT;
     case FBIOBLANK:
         return (uint64_t)arg == FB_BLANK_UNBLANK ? 0 : -VFS_EINVAL;
     default:
