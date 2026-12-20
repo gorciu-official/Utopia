@@ -63,7 +63,7 @@ fn main() -> io::Result<()> {
             Ok(())
         }
         "menuconfig" => {
-            if let Ok(contents) = std::fs::read_to_string(".config") {
+            if let Ok(contents) = std::fs::read_to_string("kernel/.config") {
                 config::import(&mut namespace, &contents);
             }
 

@@ -46,18 +46,17 @@ impl App {
     }
 
     fn save(&mut self) {
-        if let Err(e) = std::fs::write("include/config.h", config::export_c_header(&self.namespace)) {
+        if let Err(e) = std::fs::write("kernel/include/config.h", config::export_c_header(&self.namespace)) {
             self.status = format!("failed to save config header: {e}");
             return;
         }
 
-        if let Err(e) = std::fs::write(".config", config::export(&self.namespace)) {
+        if let Err(e) = std::fs::write("kernel/.config", config::export(&self.namespace)) {
             self.status = format!("failed to save .config: {e}");
             return;
         }
 
-        let _ = std::fs::create_dir_all("target");
-        if let Err(e) = std::fs::write("target/rust-flags.txt", config::export_rustflags(&self.namespace)) {
+        if let Err(e) = std::fs::write("kernel/src/rust/flags.txt", config::export_rustflags(&self.namespace)) {
             self.status = format!("failed to save rust-flags.txt: {e}");
             return;
         }
