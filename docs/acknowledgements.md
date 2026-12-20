@@ -6,7 +6,7 @@ This kernel was created with the help of these resources:
 
 - both the [original wiki.osdev.org](https://wiki.osdev.org) and [its os-dev.wiki fork](https://os-dev.wiki)[^1]
 
-[^1]: What the fuck... I have changed it from the original `osdev.wiki` as the owner of that domain (a.k.a. Mintsuki) has decided to put an advertisement to its Discord server and there is a drama on his Discord server. I honestly don't know what's happenning.
+[^1]: This is a new domain for `osdev.wiki` as [Mintsuki](https://github.com/Mintsuki) (a.k.a the owner of the `osdev.wiki` domain) got angry at some people and thought it was a great idea to use that domain to advertise his Discord server on a domain so many people point to... I will not get into details of this situation, but it happened and I changed the domain as I didn't put it here to advertise Mintsuki's Discord server, thank you.
 
 **OSDev projects**:
 

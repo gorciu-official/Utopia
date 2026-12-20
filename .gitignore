@@ -1,15 +1,11 @@
 # user-generated content
-initramfs-*
-!docs/initramfs-*
-font.psf1
+/initramfs-*
 userspace
 
 # config files
-include/config.h
-.config 
+kernel/include/config.h
+kernel/.config 
+kernel/src/rust/flags.txt
 
 # target dir 
 **/target
-
-# bootloader configurations
-src/build/bootloader-*-*

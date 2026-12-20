@@ -1,5 +1,7 @@
 bits 16
 
+default abs
+
 section .trampoline
 
 global ap_start

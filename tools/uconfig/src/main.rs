@@ -44,7 +44,7 @@ fn main() -> io::Result<()> {
     let args: Vec<String> = std::env::args().collect();
     let subcommand = args.get(1).map(|s| s.as_str()).unwrap_or("menuconfig");
 
-    let file = "Uconfig";
+    let file = "kernel/Uconfig";
 
     let mut namespace = Namespace::default();
     parser::parse(file, &mut namespace);
@@ -57,9 +57,9 @@ fn main() -> io::Result<()> {
         "defconfig" => {
             let _ = std::fs::create_dir_all("include");
             let _ = std::fs::create_dir_all("target");
-            std::fs::write("include/config.h", config::export_c_header(&namespace))?;
-            std::fs::write(".config", config::export(&namespace))?;
-            std::fs::write("target/rust-flags.txt", config::export_rustflags(&namespace))?;
+            std::fs::write("kernel/include/config.h", config::export_c_header(&namespace))?;
+            std::fs::write("kernel/.config", config::export(&namespace))?;
+            std::fs::write("kernel/src/rust/flags.txt", config::export_rustflags(&namespace))?;
             Ok(())
         }
         "menuconfig" => {

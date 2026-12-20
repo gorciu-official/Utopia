@@ -20,6 +20,11 @@ jobs:
           sudo apt-get install -y build-essential lld clang cmake pkg-config nasm xorriso mtools
           rustup target add x86_64-unknown-none
 
+      - name: Stub an initramfs
+        run: |
+          mkdir -p initramfs-x86_64
+          touch initramfs-x86_64/hello.txt
+
       - name: Generate default configuration
         run: make defconfig
 

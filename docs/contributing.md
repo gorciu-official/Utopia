@@ -33,9 +33,9 @@ instructed the agent to make such a contribution is responsible for it.
 
 ## Good practices
 
-- Please do not use inline ASM or architecture-dependent functions outside of `src/arch` or arch-specific
-  `src/drivers`. Usage of such things is acceptable in places like the scheduler, but it is still not a 
-  good practice.
+- Please do not use inline ASM or architecture-dependent functions outside of `kernel/src/arch` or 
+  arch-specific `kernel/src/drivers`. Usage of such things is acceptable in places like the scheduler, 
+  but it is still not a good practice.
 
 - If you need more than one driver for one category (e.g. multiple keyboard backends), please build a 
   common abstraction on top of these drivers to avoid endless if-else preprocessor statements in 

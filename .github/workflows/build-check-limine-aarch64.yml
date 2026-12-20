@@ -29,10 +29,15 @@ jobs:
             binutils-aarch64-linux-gnu
           rustup target add aarch64-unknown-none
 
-      - name: Check RISC-V toolchain
+      - name: Check AArch64 toolchain
         run: |
           clang --version
           clang --target=aarch64-unknown-elf --version
+
+      - name: Stub an initramfs
+        run: |
+          mkdir -p initramfs-aarch64
+          touch initramfs-aarch64/hello.txt
 
       - name: Generate default configuration
         run: make defconfig

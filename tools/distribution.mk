@@ -1,10 +1,26 @@
-ifeq ($(BOOTLOADER),limine)
-
-LIMINE_DIR     := $(ROOT_DIR)/target/third-party.all.limine-binaries
+LIMINE_DIR     := $(ROOT_DIR)/target/limine.binaries
 LIMINE_URL     := https://github.com/limine-bootloader/limine.git
 LIMINE_BRANCH  := v11.x-binary
 
-# Limine requires us to download its binary release, so let's do that
+LIMINE_CONFIG  := $(KERNEL_DIR)/build/limine.conf
+
+error-initramfs:
+	@echo -e "\033[1;91m[*]\033[0m No initramfs!"
+	@echo -e "\033[1;91m[*]\033[0m The Utopia kernel repository does not provide initramfses, but those are required for the"
+	@echo -e "\033[1;91m[*]\033[0m  creation of bootable ISOs."
+	@echo -e "\033[1;91m[*]\033[0m Please read \`docs/initramfs-building.md\` for instructions on how to set up an initramfs"
+	@echo -e "\033[1;91m[*]\033[0m  for the Utopia kernel."
+	@exit 1
+
+initramfs-$(ARCH):
+	@make --no-print-directory error-initramfs
+
+bootmodules: initramfs-$(ARCH)
+	@if [ -d initramfs-$(ARCH) ]; then \
+		tar --format=ustar -cf $(TARGET_DIR)/initramfs.tar -C $(ROOT_DIR)/initramfs-$(ARCH) . && \
+		zstd -3 -f $(TARGET_DIR)/initramfs.tar -o $(ISO_DIR)/initramfs.tar.zst ; \
+	fi
+
 $(LIMINE_DIR)/limine:
 	@echo -e "\033[1;34m[*]\033[0m Downloading Limine..."
 	@mkdir -p $(LIMINE_DIR)
@@ -12,14 +28,12 @@ $(LIMINE_DIR)/limine:
 	@echo -e "\033[1;34m[*]\033[0m Building Limine tool..."
 	@$(MAKE) CC=clang AS=clang LD=ld.lld -C $(LIMINE_DIR) limine
 
-# ISO build targets
-
 ifeq ($(ARCH),x86_64)
 iso: kernel $(LIMINE_DIR)/limine
 	@echo -e "\033[1;33m[*]\033[0m Creating ISO directory structure for Limine"
 	@rm -rf $(ISO_DIR)
 	@mkdir -p $(ISO_DIR)
-	@make bootmodules
+	@make --no-print-directory bootmodules
 	@cp $(KERNEL_BIN) $(ISO_DIR)/kernel.bin
 	@cp $(LIMINE_CONFIG) $(ISO_DIR)/limine.conf
 	@cp $(LIMINE_DIR)/limine-bios.sys $(ISO_DIR)/
@@ -40,7 +54,7 @@ iso: kernel $(LIMINE_DIR)/limine
 	@echo -e "\033[1;33m[*]\033[0m Creating RISC-V64 Limine ISO directory"
 	@rm -rf $(ISO_DIR)
 	@mkdir -p $(ISO_DIR)/EFI/BOOT
-	@make bootmodules
+	@make --no-print-directory bootmodules
 	@cp $(KERNEL_BIN) $(ISO_DIR)/kernel.bin
 	@cp $(LIMINE_CONFIG) $(ISO_DIR)/limine.conf
 	@echo -e "\033[1;33m[*]\033[0m Creating FAT EFI System Partition"
@@ -69,7 +83,7 @@ iso: kernel $(LIMINE_DIR)/limine
 	@echo -e "\033[1;33m[*]\033[0m Creating AArch64 Limine ISO directory"
 	@rm -rf $(ISO_DIR)
 	@mkdir -p $(ISO_DIR)/EFI/BOOT
-	@make bootmodules
+	@make --no-print-directory bootmodules
 	@cp $(KERNEL_BIN) $(ISO_DIR)/kernel.bin
 	@cp $(LIMINE_CONFIG) $(ISO_DIR)/limine.conf
 	@echo -e "\033[1;33m[*]\033[0m Creating FAT EFI System Partition"
@@ -91,6 +105,4 @@ iso: kernel $(LIMINE_DIR)/limine
 		-no-emul-boot \
 		$(ISO_DIR) \
 		-o $(ISO_FILE)
-endif
-
 endif

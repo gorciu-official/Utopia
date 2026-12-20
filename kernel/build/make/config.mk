@@ -11,11 +11,12 @@ defconfig: uconfig
 	@./tools/uconfig/target/debug/uconfig defconfig
 
 error-noconfig:
-	@echo -e "\033[1;91m[*]\033[0m no configuration!"
-	@echo -e "\033[1;91m[*]\033[0m please generate the kernel configuration with \`make menuconfig\` or \`make defconfig\`!"
+	@echo -e "\033[1;91m[*]\033[0m No configuration!"
+	@echo -e "\033[1;91m[*]\033[0m Please generate the kernel configuration with \`make menuconfig\` or \`make defconfig\`!"
 	@exit 1
 
-include/config.h:
-	@make error-noconfig
-target/rust-flags.txt:
-	@make error-noconfig
+$(KERNEL_INCLUDE_DIR)/config.h:
+	@make --no-print-directory error-noconfig
+
+$(KERNEL_SRC_DIR)/rust/flags.txt:
+	@make --no-print-directory error-noconfig
