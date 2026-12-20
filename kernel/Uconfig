@@ -3,33 +3,20 @@
 
 proj "Utopia"
 
-// ----- syscalls
-
-opt CONFIG_SYSCALLS(null) -> menu {
-    display: "Syscalls"
-}
-
-opt CONFIG_SYSCALL_ABI_LINUX(bool) {
-    display: "Linux syscall ABI support"
-    default: true
-    within: CONFIG_SYSCALLS
-}
-
 // ----- drivers
 
 opt CONFIG_DRIVERS(null) -> menu {
-    display: "Drivers"
+    display: "Device drivers"
+}
+
+opt CONFIG_IO(null) -> menu {
+    display: "I/O devices"
+    within: CONFIG_DRIVERS
 }
 
 opt CONFIG_PCI(bool) {
     display: "PCI scanning support (on supported architectures)"
     default: true
-    within: CONFIG_DRIVERS
-}
-
-opt CONFIG_FB_PANIC(bool) {
-    display: "Use framebuffer implementation on panic"
-    default: false
     within: CONFIG_DRIVERS
 }
 
@@ -41,11 +28,6 @@ opt CONFIG_ACPI_AML(bool) {
 
 // ----- io
 
-opt CONFIG_IO(null) -> menu {
-    display: "I/O devices"
-    within: CONFIG_DRIVERS
-}
-
 opt CONFIG_IO_PRINT_EXTRA_DEBUG_MESSAGES(bool) {
     display: "Print messages in extra debugging level"
     default: false
@@ -53,7 +35,7 @@ opt CONFIG_IO_PRINT_EXTRA_DEBUG_MESSAGES(bool) {
 }
 
 opt CONFIG_IO_SCREEN_SERIAL_MIRRRORING(bool) {
-    display: "Print screen messages to serial output"
+    display: "Mirror screen text to serial console"
     default: true
     within: CONFIG_IO
 }
@@ -64,11 +46,34 @@ opt CONFIG_IO_PS2_KEYBOARD_SUPPORT(bool) {
     within: CONFIG_IO
 }
 
-// ----- smp
+// ----- syscalls
+
+opt CONFIG_SYSCALLS(null) -> menu {
+    display: "System calls"
+}
+
+opt CONFIG_SYSCALL_ABI_LINUX(bool) {
+    display: "Linux syscall ABI support"
+    default: true
+    within: CONFIG_SYSCALLS
+}
+
+// ----- misc
+
+opt CONFIG_MISC(null) -> menu {
+    display: "Miscellaneous options"
+}
 
 opt CONFIG_SMP(bool) {
     display: "Symmetric multiprocessing support"
     default: true
+    within: CONFIG_MISC
+}
+
+opt CONFIG_FB_PANIC(bool) {
+    display: "Use framebuffer implementation of kernel panic"
+    default: false
+    within: CONFIG_MISC
 }
 
 // ----- building - for future when uconfig will build also whole kernel

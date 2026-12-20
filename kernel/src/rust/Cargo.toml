@@ -8,6 +8,8 @@ autobins = false
 name = "rust_for_utopia"
 crate-type = ["staticlib"]
 path = "main.rs"
+test = false 
+bench = false
 
 [dependencies]
 structured-zstd = { version = "0.4.4", default-features = false }
