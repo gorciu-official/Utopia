@@ -64,6 +64,7 @@ Some checked programs and applications are listed here.
 
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
+- [X.Org](https://x.org)
 - [binutils](https://www.gnu.org/software/binutils/)
 - certain parts of [inetutils](https://www.gnu.org/software/inetutils/)
 
