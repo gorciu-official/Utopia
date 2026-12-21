@@ -1,6 +1,7 @@
 #include <exec/scheduler.h>
 #include <exec/process.h>
 #include <exec/loader.h>
+#include <exec/itimer.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <arch/memory.h>
@@ -169,10 +170,12 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
     proc->cwd[0] = '/';
     proc->cwd[1] = '\0';
 
+    unsigned long list_irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     proc->next = process_list_head;
     process_list_head = proc;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(list_irq);
 
     return proc;
 }
@@ -244,6 +247,8 @@ void process_terminate(process_t* proc) {
 
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
+
+    itimer_real_disarm_locked(proc);
 
     process_t* init = NULL;
     for (process_t* p = process_list_head; p; p = p->next)
@@ -334,10 +339,12 @@ process_t* process_get_current(void) {
 }
 
 static void process_register(process_t* proc) {
+    unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     proc->next = process_list_head;
     process_list_head = proc;
     spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
 }
 
 static void thread_stack_release(thread_stack_t* st) {

@@ -4,6 +4,7 @@
 #include <exec/scheduler.h>
 #include <exec/process.h>
 #include <exec/signal.h>
+#include <exec/itimer.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
@@ -334,6 +335,8 @@ registers_t* scheduler_schedule(registers_t* regs) {
 
     if (__atomic_load_n(&sleep_wq.head, __ATOMIC_ACQUIRE))
         scheduler_wake_all(&sleep_wq);
+
+    itimer_tick();
 
     #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     bool interrupted_kernel = (regs->cs & 3) == 0;

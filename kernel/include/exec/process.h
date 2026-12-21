@@ -50,6 +50,9 @@ typedef struct process {
 
     signal_state_t signals;
     int exit_signal;
+
+    uint64_t itimer_real_deadline_ns;
+    uint64_t itimer_real_interval_ns;
 } process_t;
 
 typedef struct process_info {

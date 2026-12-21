@@ -817,6 +817,11 @@ extern SYSCALL_DEFINE_LINUX(sigaltstack);
 
 extern SYSCALL_DEFINE_LINUX(gettid);
 extern SYSCALL_DEFINE_LINUX(getpid);
+extern SYSCALL_DEFINE_LINUX(getppid);
+
+extern SYSCALL_DEFINE_LINUX(alarm);
+extern SYSCALL_DEFINE_LINUX(getitimer);
+extern SYSCALL_DEFINE_LINUX(setitimer);
 
 extern SYSCALL_DEFINE_LINUX(brk);
 extern SYSCALL_DEFINE_LINUX(mmap);
@@ -911,6 +916,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [22]  = syscall_linux_pipe,
     [34]  = syscall_linux_pause,
     [39]  = syscall_linux_getpid,
+    [110] = syscall_linux_getppid,
+    [36]  = syscall_linux_getitimer,
+    [37]  = syscall_linux_alarm,
+    [38]  = syscall_linux_setitimer,
     [41] = syscall_linux_socket,
     [42] = syscall_linux_connect,
     [43] = syscall_linux_accept,
@@ -1115,6 +1124,9 @@ static const syscall_fn_t syscall_linux_table[] = {
     [160] = syscall_linux_uname,
     [161] = syscall_linux_sethostname,
     [172] = syscall_linux_getpid,
+    [173] = syscall_linux_getppid,
+    [102] = syscall_linux_getitimer,
+    [103] = syscall_linux_setitimer,
     [178] = syscall_linux_gettid,
     [214] = syscall_linux_brk,
     [215] = syscall_linux_munmap,

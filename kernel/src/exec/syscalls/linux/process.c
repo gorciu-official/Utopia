@@ -387,4 +387,9 @@ SYSCALL_DEFINE_LINUX(getpid) {
     return SCRC(process->pid);
 }
 
+SYSCALL_DEFINE_LINUX(getppid) {
+    (void)thread; (void)regs;
+    return SCRC(process->ppid);
+}
+
 #endif
