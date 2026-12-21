@@ -412,8 +412,15 @@ SYSCALL_DEFINE_LINUX(poll) {
         return SCRC(-EFAULT);
     }
 
-    int ready = 0;
+    int timeout_ms = (int)regs->arg3;
+    bool infinite = timeout_ms < 0;
+    uint64_t deadline = infinite ? 0 : clock_get_ns_time() + (uint64_t)timeout_ms * 1000000ULL;
+    int ready;
 
+    // poll() must block until an fd is ready, the timeout expires or a signal arrives;
+    // returning 0 right away makes callers like libxcb treat it as a timeout error
+    for (;;) {
+    ready = 0;
     for (size_t i = 0; i < nfds; i++) {
         fds[i].revents = 0;
 
@@ -450,6 +457,20 @@ SYSCALL_DEFINE_LINUX(poll) {
 
         if (fds[i].revents)
             ready++;
+    }
+
+    if (ready > 0 || timeout_ms == 0) break;
+
+    uint64_t now = clock_get_ns_time();
+    if (!infinite && now >= deadline) break;
+
+    uint64_t wake = now + SELECT_POLL_SLICE_NS;
+    if (!infinite && wake > deadline) wake = deadline;
+
+    if (!scheduler_sleep_until(wake)) {
+        free(fds);
+        return SCRC(-EINTR);
+    }
     }
 
     int err = copy_to_user(process, ufds, fds, bytes);
