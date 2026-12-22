@@ -56,14 +56,6 @@ SYSCALL_DEFINE_OWN(write) {
 #define EXEC_MAX_PATH       4096
 #define EXEC_MAX_ARG_BYTES  (256 * 1024)
 
-static bool syscall_own_conv_valid(uint64_t conv) {
-    if (conv == 0) return true;
-#ifdef CONFIG_SYSCALL_ABI_LINUX
-    if (conv == 1) return true;
-#endif
-    return false;
-}
-
 static void syscall_own_free_strvec(char** vec, int count) {
     if (!vec) return;
     for (int i = 0; i < count; i++) free(vec[i]);
@@ -173,9 +165,9 @@ static int own_exec_load(process_t* process, syscall_regs_t* regs, own_exec_args
     memcpy(a->path, path_buf, path_len);
 
     size_t budget = EXEC_MAX_ARG_BYTES;
-    err = syscall_own_copy_strvec(process, (char* const*)regs->arg3, &a->argv, &a->argc, &budget);
+    err = syscall_own_copy_strvec(process, (char* const*)regs->arg2, &a->argv, &a->argc, &budget);
     if (err) goto fail;
-    err = syscall_own_copy_strvec(process, (char* const*)regs->arg4, &a->envp, &a->envc, &budget);
+    err = syscall_own_copy_strvec(process, (char* const*)regs->arg3, &a->envp, &a->envc, &budget);
     if (err) goto fail;
 
     if (a->argc == 0) {
@@ -215,10 +207,9 @@ fail:
     return err;
 }
 
-static exec_request_t own_exec_request(const own_exec_args_t* a, uint64_t conv) {
+static exec_request_t own_exec_request(const own_exec_args_t* a) {
     return (exec_request_t){
         .path = a->path,
-        .syscall_conv = (int)conv,
         .arg = 0,
         .image = { .data = a->image, .size = a->size },
         .args = { .argv = a->argv, .argc = a->argc, .envp = a->envp }
@@ -229,15 +220,11 @@ SYSCALL_DEFINE_OWN(spawn) {
     (void)thread;
     if (!process) return SCRC(SYSCALL_OWN_ERR_INVALID_ARGUMENT);
 
-    uint64_t conv = regs->arg2;
-    if (!syscall_own_conv_valid(conv))
-        return SCRC(SYSCALL_OWN_ERR_INVALID_ARGUMENT);
-
     own_exec_args_t a;
     int err = own_exec_load(process, regs, &a);
     if (err) return SCRC(err);
 
-    int response = exec_start(own_exec_request(&a, conv));
+    int response = exec_start(own_exec_request(&a));
     own_exec_release(&a);
 
     return SCRC(response != 0 ? SYSCALL_OWN_ERR_BAD_EXEC : 0);
@@ -247,15 +234,11 @@ SYSCALL_DEFINE_OWN(become) {
     if (!process || !thread || !regs->frame)
         return SCRC(SYSCALL_OWN_ERR_INVALID_ARGUMENT);
 
-    uint64_t conv = regs->arg2;
-    if (!syscall_own_conv_valid(conv))
-        return SCRC(SYSCALL_OWN_ERR_INVALID_ARGUMENT);
-
     own_exec_args_t a;
     int err = own_exec_load(process, regs, &a);
     if (err) return SCRC(err);
 
-    exec_request_t req = own_exec_request(&a, conv);
+    exec_request_t req = own_exec_request(&a);
     exec_prepared_t prepared;
 
     if (exec_prepare(&req, &prepared) != EXEC_OK) {
@@ -267,7 +250,6 @@ SYSCALL_DEFINE_OWN(become) {
     for (const char* c = a.path; *c; c++)
         if (*c == '/' && c[1]) base = c + 1;
 
-    process->syscall_conv = (int)conv;
     process_replace(process, thread, regs->frame, &prepared, base);
 
     own_exec_release(&a);

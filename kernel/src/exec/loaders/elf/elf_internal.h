@@ -47,6 +47,7 @@ static inline const elf64_phdr_t *elf_phdr_at(const elf_image_t *image, uint16_t
 }
 
 elf_load_status_t elf_validate_header(const uint8_t *data, uint64_t size, const elf64_ehdr_t **out_ehdr);
+uint8_t elf_resolve_abi(const uint8_t *data, uint64_t size);
 
 const void *elf_vaddr_to_fileptr(const elf_image_t *image, uint64_t vaddr, uint64_t size);
 uint64_t elf_vaddr_file_span(const elf_image_t *image, uint64_t vaddr);

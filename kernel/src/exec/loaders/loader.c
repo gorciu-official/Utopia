@@ -23,6 +23,7 @@ static const exec_loader_t* find_loader(const exec_request_t* request) {
 
 exec_status_t exec_prepare(const exec_request_t* request, exec_prepared_t* out) {
     memset(out, 0, sizeof(*out));
+    out->syscall_conv = request->syscall_conv;
 
     if (request->depth > EXEC_MAX_INTERPRETER_DEPTH) return EXEC_ERR_TOO_DEEP;
 
@@ -65,7 +66,7 @@ int exec_start(exec_request_t request) {
     process->brk_current = process->brk_start;
     process->mmap_start = USER_MMAP_START;
     process->mmap_current = process->mmap_start;
-    process->syscall_conv = request.syscall_conv;
+    process->syscall_conv = prepared.syscall_conv;
 
     scheduler_enqueue(process->main_thread);
     return 0;

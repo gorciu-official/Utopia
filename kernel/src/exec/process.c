@@ -497,6 +497,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     proc->brk_current   = prepared->brk_start;
     proc->mmap_start    = 0x400000000000;
     proc->mmap_current  = proc->mmap_start;
+    proc->syscall_conv  = prepared->syscall_conv;
 
     if (name) {
         size_t i = 0;

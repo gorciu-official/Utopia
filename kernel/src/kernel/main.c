@@ -73,24 +73,11 @@ void kmain(common_boot_structure_t* cbs) {
     // cmdline
     cmdline_t* cmdline = NULL;
     const char* custom_init_path = NULL;
-    int init_abi_type = 0; // 0 means by default native ABI
     int res = cmdline_parse(cbs->cmdline, &cmdline);
     if (res != 0 && res != CMDLINE_ERR_NULL_POINTER) {
         printk(KMT_ERROR, "Core", "Error %d while parsing command line!", res);
     } else {
         custom_init_path = cmdline_get(cmdline, "init");
-
-        const char* init_abi_type_str = cmdline_get(cmdline, "init-abi");
-        if (init_abi_type_str != NULL) {
-            if (strcmp(init_abi_type_str, "linux") == 0) {
-                init_abi_type = 1;
-            } else if (strcmp(init_abi_type_str, "native") == 0) {
-                printk(KMT_WARNING, "Core", "Useless usage of `init-abi`: `native` is already selected");
-                init_abi_type = 0;
-            } else {
-                printk(KMT_ERROR, "Core", "While parsing command line: unknown init ABI type: %s", init_abi_type_str);
-            }
-        }
     }
 
     // scheduler init
@@ -158,7 +145,6 @@ void kmain(common_boot_structure_t* cbs) {
                     .size = size
                 },
                 .args = { .envp = init_envp, .argc = 1, .argv = init_argv },
-                .syscall_conv = init_abi_type
             });
             if (response != 0)
                 panic("Failed to load init file", NULL);

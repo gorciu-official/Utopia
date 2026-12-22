@@ -30,6 +30,7 @@ typedef struct exec_prepared {
     uint64_t         entry;
     uint64_t         sp;
     uint64_t         brk_start;
+    int              syscall_conv;
     thread_stack_t*  stack;
     vm_page_list_t   pages;
 } exec_prepared_t;

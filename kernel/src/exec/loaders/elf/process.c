@@ -65,6 +65,7 @@ static exec_status_t elf_prepare(const exec_request_t *request, exec_prepared_t 
     out->l4 = l4;
     out->entry = entry;
     out->brk_start = (main_result.highest_vaddr + 0xFFFULL) & ~0xFFFULL;
+    out->syscall_conv = elf_resolve_abi(request->image.data, request->image.size);
 
     if (vm_collect_user_pages(l4, 0, 0, &out->pages) != 0) goto fail;
 

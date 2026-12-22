@@ -6,6 +6,16 @@
 #define ELF_MAG3        'F'
 #define ELFCLASS64      2
 #define ELFDATA2LSB     1
+
+#define EI_OSABI        7
+#define ELFOSABI_SYSV   0
+#define ELFOSABI_GNU    3
+#define ELFOSABI_LINUX  3
+#define ELFOSABI_UTOPIA 0xAA
+
+#define UTOPIA_ABI_NATIVE 0
+#define UTOPIA_ABI_LINUX  1
+
 #define EM_X86_64       0x3e
 #define EM_RISCV64      243
 #define EM_AARCH64      0xB7
