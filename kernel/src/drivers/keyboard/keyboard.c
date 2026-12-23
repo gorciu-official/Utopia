@@ -5,7 +5,7 @@
 #include <lib/spinlock.h>
 
 #include <exec/scheduler.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 #include <drivers/keyboard.h>
 #include <drivers/tty.h>

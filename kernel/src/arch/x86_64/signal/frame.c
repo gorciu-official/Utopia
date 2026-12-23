@@ -86,7 +86,7 @@ static uint64_t frame_address(uint64_t sp) {
 }
 
 static uint64_t pick_stack(process_t* proc, const sig_delivery_t* d, const registers_t* regs) {
-    uint64_t sp = signal_select_stack(proc, &d->action, regs->rsp);
+    uint64_t sp = unix_signal_select_stack(proc, &d->action, regs->rsp);
     return sp == regs->rsp ? sp - RED_ZONE_SIZE : sp;
 }
 
@@ -172,7 +172,7 @@ bool arch_signal_return(registers_t* regs, process_t* proc) {
         return false;
 
     restore_gprs(regs, &uc.mcontext);
-    signal_mask_restore(proc, uc.sigmask);
+    unix_signal_mask_restore(proc, uc.sigmask);
     return true;
 }
 

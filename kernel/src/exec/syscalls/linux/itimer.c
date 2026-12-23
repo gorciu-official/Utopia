@@ -1,6 +1,6 @@
 #include <config.h>
 
-#include <exec/itimer.h>
+#include <exec/unix/itimer.h>
 #include <mm/user.h>
 
 #include "../common.h"
@@ -68,7 +68,7 @@ SYSCALL_DEFINE_LINUX(alarm) {
 
     uint64_t seconds = (uint32_t)regs->arg1;
     uint64_t old_value_ns;
-    itimer_real_set(process, seconds * LINUX_NS_PER_SEC, 0, &old_value_ns, NULL);
+    unix_itimer_real_set(process, seconds * LINUX_NS_PER_SEC, 0, &old_value_ns, NULL);
 
     return SCRC((old_value_ns + LINUX_NS_PER_SEC - 1) / LINUX_NS_PER_SEC);
 }
@@ -82,7 +82,7 @@ SYSCALL_DEFINE_LINUX(getitimer) {
     if (!regs->arg2) return SCRC(-EFAULT);
 
     uint64_t value_ns, interval_ns;
-    itimer_real_get(process, &value_ns, &interval_ns);
+    unix_itimer_real_get(process, &value_ns, &interval_ns);
 
     return SCRC(write_itimerval(process, (void*)regs->arg2, value_ns, interval_ns));
 }
@@ -99,7 +99,7 @@ SYSCALL_DEFINE_LINUX(setitimer) {
     if (err) return SCRC(err);
 
     uint64_t old_value_ns, old_interval_ns;
-    itimer_real_set(process, timeval_to_ns(&val.it_value), timeval_to_ns(&val.it_interval), &old_value_ns, &old_interval_ns);
+    unix_itimer_real_set(process, timeval_to_ns(&val.it_value), timeval_to_ns(&val.it_interval), &old_value_ns, &old_interval_ns);
 
     if (regs->arg3)
         return SCRC(write_itimerval(process, (void*)regs->arg3, old_value_ns, old_interval_ns));

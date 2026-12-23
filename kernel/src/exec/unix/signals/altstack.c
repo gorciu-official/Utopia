@@ -1,5 +1,5 @@
 #include <exec/process.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 static bool altstack_disabled(const signal_state_t* s) {
     return (s->altstack_flags & SS_DISABLE) || s->altstack_size == 0;
@@ -14,7 +14,7 @@ static int current_flags(const signal_state_t* s, uint64_t cur_sp) {
     return on_altstack(s, cur_sp) ? SS_ONSTACK : 0;
 }
 
-int signal_altstack_get(process_t* proc, uint64_t cur_sp, sig_altstack_t* out) {
+int unix_signal_altstack_get(process_t* proc, uint64_t cur_sp, sig_altstack_t* out) {
     signal_state_t* s = &proc->signals;
 
     out->sp = s->altstack_sp;
@@ -29,11 +29,11 @@ static void disable_altstack(signal_state_t* s) {
     s->altstack_flags = SS_DISABLE;
 }
 
-int signal_altstack_set(process_t* proc, uint64_t cur_sp, const sig_altstack_t* ss, sig_altstack_t* old) {
+int unix_signal_altstack_set(process_t* proc, uint64_t cur_sp, const sig_altstack_t* ss, sig_altstack_t* old) {
     signal_state_t* s = &proc->signals;
 
     if (old)
-        signal_altstack_get(proc, cur_sp, old);
+        unix_signal_altstack_get(proc, cur_sp, old);
 
     if (!ss)
         return 0;
@@ -58,7 +58,7 @@ int signal_altstack_set(process_t* proc, uint64_t cur_sp, const sig_altstack_t* 
     return 0;
 }
 
-uint64_t signal_select_stack(process_t* proc, const sig_action_t* action, uint64_t user_sp) {
+uint64_t unix_signal_select_stack(process_t* proc, const sig_action_t* action, uint64_t user_sp) {
     signal_state_t* s = &proc->signals;
     bool use_altstack = (action->flags & SA_ONSTACK) && !altstack_disabled(s) && !on_altstack(s, user_sp);
 

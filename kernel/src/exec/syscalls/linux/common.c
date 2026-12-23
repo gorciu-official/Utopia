@@ -8,7 +8,7 @@
 #include <fs/console.h>
 
 #include <exec/process.h>
-#include <exec/pgroup.h>
+#include <exec/unix/pgroup.h>
 #include <exec/scheduler.h>
 #include <exec/loaders/elf.h>
 
@@ -529,6 +529,12 @@ SYSCALL_DEFINE_LINUX(exit) {
     return SCRC(0);
 }
 
+SYSCALL_DEFINE_LINUX(exit_group) {
+    (void)process; (void)thread;
+    process_exit_group((int)((regs->arg1 & 0xff) << 8));
+    return SCRC(0);
+}
+
 SYSCALL_DEFINE_LINUX(stub_unimplemented) {
     (void)regs; (void)process; (void)thread;
     dprintk("Syscall", "fixme: syscall %d reached syscall_stub_unimplemented", regs->syscall_no);
@@ -711,12 +717,7 @@ SYSCALL_DEFINE_LINUX(getdents64) {
 SYSCALL_DEFINE_LINUX(set_tid_address) {
     if (!process) return SCRC(-EINVAL);
 
-    void* utid = (void*)regs->arg1;
-    if (utid) {
-        int32_t tid = (int32_t)thread->id;
-        if (copy_to_user(process, utid, &tid, sizeof(tid)) != 0)
-            return SCRC(-EFAULT);
-    }
+    thread->clear_child_tid = regs->arg1;
 
     return SCRC(thread->id);
 }
@@ -756,7 +757,7 @@ SYSCALL_DEFINE_LINUX(getrandom) {
 SYSCALL_DEFINE_LINUX(getpgid) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process_group_get(process, (int)regs->arg1));
+    return SCRC(unix_process_group_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(getpgrp) {
@@ -768,19 +769,19 @@ SYSCALL_DEFINE_LINUX(getpgrp) {
 SYSCALL_DEFINE_LINUX(getsid) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process_session_get(process, (int)regs->arg1));
+    return SCRC(unix_process_session_get(process, (int)regs->arg1));
 }
 
 SYSCALL_DEFINE_LINUX(setpgid) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process_group_set(process, (int)regs->arg1, (int)regs->arg2));
+    return SCRC(unix_process_group_set(process, (int)regs->arg1, (int)regs->arg2));
 }
 
 SYSCALL_DEFINE_LINUX(setsid) {
     (void)thread; (void)regs;
     if (!process) return SCRC(-EINVAL);
-    return SCRC(process_session_create(process));
+    return SCRC(unix_process_session_create(process));
 }
 
 SYSCALL_DEFINE_LINUX(reboot) {
@@ -822,6 +823,8 @@ extern SYSCALL_DEFINE_LINUX(vfork);
 extern SYSCALL_DEFINE_LINUX(fork);
 extern SYSCALL_DEFINE_LINUX(clone);
 extern SYSCALL_DEFINE_LINUX(clone3);
+extern SYSCALL_DEFINE_LINUX(futex);
+SYSCALL_DEFINE_LINUX(exit_group);
 extern SYSCALL_DEFINE_LINUX(execve);
 extern SYSCALL_DEFINE_LINUX(wait4);
 extern SYSCALL_DEFINE_LINUX(waitid);
@@ -1006,7 +1009,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [170] = syscall_linux_sethostname,
     [186] = syscall_linux_gettid,
     [200] = syscall_linux_tkill,
-    [202] = syscall_linux_stub_unimplemented,
+    [202] = syscall_linux_futex,
     [217] = syscall_linux_getdents64,
     [218] = syscall_linux_set_tid_address,
     [99]  = syscall_linux_sysinfo,
@@ -1015,7 +1018,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [201] = syscall_linux_time,
     [228] = syscall_linux_clock_gettime,
     [230] = syscall_linux_clock_nanosleep,
-    [231] = syscall_linux_exit,
+    [231] = syscall_linux_exit_group,
     [232] = syscall_linux_epoll_pwait,
     [233] = syscall_linux_epoll_ctl,
     [234] = syscall_linux_tgkill,
@@ -1111,10 +1114,10 @@ static const syscall_fn_t syscall_linux_table[] = {
     [81]  = syscall_linux_sync,
     [88]  = syscall_linux_stub_unimplemented,
     [93]  = syscall_linux_exit,
-    [94]  = syscall_linux_exit,
+    [94]  = syscall_linux_exit_group,
     [95]  = syscall_linux_waitid,
     [96]  = syscall_linux_set_tid_address,
-    [98]  = syscall_linux_stub_unimplemented,
+    [98]  = syscall_linux_futex,
     [73]  = syscall_linux_ppoll,
     [99]  = syscall_linux_stub_unimplemented,
     [174] = syscall_linux_stub_unimplemented,

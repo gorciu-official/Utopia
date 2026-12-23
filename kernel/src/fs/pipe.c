@@ -3,7 +3,7 @@
 
 #include <arch/common.h>
 #include <exec/process.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 #include <exec/scheduler.h>
 #include <fs/filesystem.h>
 #include <fs/pipe.h>
@@ -64,7 +64,7 @@ static void raise_sigpipe(void) {
     sig_info_t info = { .code = SI_KERNEL };
 
     if (current)
-        signal_send(current, SIGPIPE, &info);
+        unix_signal_send(current, SIGPIPE, &info);
 }
 
 static inline unsigned long pipe_lock(pipe_t* p) {

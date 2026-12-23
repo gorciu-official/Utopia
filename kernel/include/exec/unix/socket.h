@@ -5,6 +5,7 @@
 
 #define UNIX_PATH_MAX 108
 
+#define UNIX_EAGAIN        11
 #define UNIX_ENOMEM        12
 #define UNIX_EINVAL        22
 #define UNIX_EOPNOTSUPP    95
@@ -37,6 +38,8 @@ int unix_socket_bind(unix_socket_t* sock, const unix_address_t* address);
 int unix_socket_listen(unix_socket_t* sock, int backlog);
 int unix_socket_connect(unix_socket_t* sock, const unix_address_t* address);
 int unix_socket_accept(unix_socket_t* listener, unix_socket_t** accepted);
+
+void unix_socket_set_nonblock(unix_socket_t* sock, bool nonblock);
 
 bool vnode_is_unix_socket(const vnode_t* node);
 vnode_t* unix_socket_vnode(unix_socket_t* sock);

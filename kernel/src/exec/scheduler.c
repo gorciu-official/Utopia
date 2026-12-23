@@ -3,8 +3,8 @@
 #include <arch/common.h>
 #include <exec/scheduler.h>
 #include <exec/process.h>
-#include <exec/signal.h>
-#include <exec/itimer.h>
+#include <exec/unix/signal.h>
+#include <exec/unix/itimer.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
@@ -336,7 +336,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
     if (__atomic_load_n(&sleep_wq.head, __ATOMIC_ACQUIRE))
         scheduler_wake_all(&sleep_wq);
 
-    itimer_tick();
+    unix_itimer_tick();
 
     #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     bool interrupted_kernel = (regs->cs & 3) == 0;
@@ -350,7 +350,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
         return regs;
 
     if (!interrupted_kernel && curr->process)
-        signal_deliver_interrupt(regs);
+        unix_signal_deliver_interrupt(regs);
 
     if (curr->regs) {
         memcpy(curr->regs, regs, sizeof(registers_t));
@@ -458,18 +458,20 @@ void thread_exit_status(int status) {
     }
 
     if (curr->process != NULL) {
-        if (curr->process->pid == 1) {
-            panic("Init process has exited or has been killed", NULL);
-            return;
-        }
+        thread_clear_child_tid(curr);
 
         if (boot_cr3[cpu_id]) {
             arch_set_page_table_root(boot_cr3[cpu_id]);
             active_cr3[cpu_id] = boot_cr3[cpu_id];
         }
 
-        curr->process->exit_status = status;
-        process_terminate(curr->process);
+        process_t* proc = curr->process;
+        if (process_detach_thread(proc, curr)) {
+            if (proc->pid == 1)
+                panic("Init process has exited or has been killed", NULL);
+            if (!proc->exiting) proc->exit_status = status;
+            process_terminate(proc);
+        }
         curr->process = NULL;
     }
 
@@ -572,11 +574,11 @@ void scheduler_wake_all(wait_queue_t* wq) {
 }
 
 bool scheduler_wait_interruptible(wait_queue_t* wq, uint64_t seq) {
-    if (signal_pending_current())
+    if (unix_signal_pending_current())
         return false;
 
     scheduler_wait(wq, seq);
-    return !signal_pending_current();
+    return !unix_signal_pending_current();
 }
 
 void scheduler_interrupt(thread_t* t) {
@@ -596,6 +598,10 @@ bool scheduler_sleep_until(uint64_t deadline_ns) {
         if (!scheduler_wait_interruptible(&sleep_wq, seq))
             return false;
     }
+}
+
+bool scheduler_wait_tick(void) {
+    return scheduler_wait_interruptible(&sleep_wq, wait_queue_snapshot(&sleep_wq));
 }
 
 thread_t* scheduler_get_current_thread(void) {

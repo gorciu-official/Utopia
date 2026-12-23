@@ -68,7 +68,7 @@ static uint64_t frame_address(uint64_t sp) {
 }
 
 bool arch_signal_setup_frame(registers_t* regs, process_t* proc, const sig_delivery_t* d) {
-    uint64_t sp = signal_select_stack(proc, &d->action, regs->x[2]);
+    uint64_t sp = unix_signal_select_stack(proc, &d->action, regs->x[2]);
     uint64_t frame = frame_address(sp);
 
     rt_sigframe_t out = { .info = build_siginfo(&d->info) };
@@ -101,7 +101,7 @@ bool arch_signal_return(registers_t* regs, process_t* proc) {
         regs->x[i] = uc.mcontext.regs[i];
     regs->sepc = uc.mcontext.regs[0];
 
-    signal_mask_restore(proc, uc.sigmask);
+    unix_signal_mask_restore(proc, uc.sigmask);
     return true;
 }
 

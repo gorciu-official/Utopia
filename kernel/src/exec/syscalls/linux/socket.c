@@ -32,7 +32,7 @@ static int fd_install(process_t* process, vnode_t* node, int flags) {
 
         slot->vnode = node;
         slot->offset = 0;
-        slot->flags = O_RDWR | (flags & SOCK_CLOEXEC);
+        slot->flags = O_RDWR | (flags & (SOCK_CLOEXEC | SOCK_NONBLOCK));
         slot->path[0] = '\0';
         slot->used = true;
         return fd;
@@ -43,6 +43,7 @@ static int fd_install(process_t* process, vnode_t* node, int flags) {
 static int install_or_put(process_t* process, unix_socket_t* sock, int flags) {
     int fd = fd_install(process, unix_socket_vnode(sock), flags);
     if (fd < 0) unix_socket_put(sock);
+    else unix_socket_set_nonblock(sock, flags & SOCK_NONBLOCK);
     return fd;
 }
 
@@ -108,7 +109,7 @@ int write_unix_address(process_t* process, const unix_address_t* address, void* 
 }
 
 static bool flags_supported(int flags) {
-    return (flags & ~SOCK_CLOEXEC) == 0;
+    return (flags & ~(SOCK_CLOEXEC | SOCK_NONBLOCK)) == 0;
 }
 
 SYSCALL_DEFINE_LINUX(socket) {

@@ -45,6 +45,7 @@ static void attach(unix_socket_t* sock, vnode_t* rx, vnode_t* tx) {
     __atomic_store_n(&sock->tx, tx, __ATOMIC_RELEASE);
     __atomic_store_n(&sock->rx, rx, __ATOMIC_RELEASE);
     sock->state = UNIX_STATE_CONNECTED;
+    unix_socket_apply_nonblock(sock);
 }
 
 int unix_socket_pair(unix_socket_t** first, unix_socket_t** second, uint32_t owner_pid) {
@@ -176,6 +177,7 @@ int unix_socket_accept(unix_socket_t* listener, unix_socket_t** accepted) {
 
         if (!listening) return -UNIX_EINVAL;
         if (pending) return 0;
+        if (listener->nonblock) return -UNIX_EAGAIN;
 
         if (!scheduler_wait_interruptible(&listener->accept_wq, seq))
             return -UNIX_ERESTART;

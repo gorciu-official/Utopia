@@ -1,9 +1,10 @@
 #include <exec/scheduler.h>
 #include <exec/process.h>
 #include <exec/loader.h>
-#include <exec/itimer.h>
+#include <exec/unix/itimer.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
+#include <mm/user.h>
 #include <arch/memory.h>
 #include <arch/common.h>
 #include <lib/screen.h>
@@ -29,7 +30,10 @@ void process_init(void) {
 static void fill_info(const process_t* proc, process_info_t* out) {
     out->pid = proc->pid;
     out->ppid = proc->ppid;
+    out->pgid = proc->pgid;
+    out->sid = proc->sid;
     out->zombie = proc->zombie;
+    out->threads = proc->live_threads;
     out->open_fds = 0;
 
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
@@ -53,7 +57,7 @@ process_t* process_first_locked(void) {
 
 process_t* process_get_by_tid_locked(uint32_t tid) {
     for (process_t* p = process_list_head; p; p = p->next)
-        if (p->main_thread && p->main_thread->id == tid) return p;
+        if (process_find_thread(p, tid)) return p;
 
     return NULL;
 }
@@ -101,6 +105,17 @@ int process_list_pids(uint32_t* out, int max) {
     spinlock_release(&process_lock);
     arch_restore_interrupts(irq);
     return count;
+}
+
+uint32_t process_last_pid(void) {
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&process_lock);
+
+    uint32_t pid = next_pid - 1;
+
+    spinlock_release(&process_lock);
+    arch_restore_interrupts(irq);
+    return pid;
 }
 
 int process_list_fds(uint32_t pid, int* out, int max) {
@@ -155,7 +170,7 @@ process_t* process_create(const char* name, void (*entry_point)(void*), uint64_t
         free(proc);
         return NULL;
     }
-    main_thread->process = proc;
+    process_attach_thread(proc, main_thread);
     proc->main_thread = main_thread;
     proc->brk_start = 0;
     proc->brk_current = 0;
@@ -248,7 +263,7 @@ void process_terminate(process_t* proc) {
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
 
-    itimer_real_disarm_locked(proc);
+    unix_itimer_real_disarm_locked(proc);
 
     process_t* init = NULL;
     for (process_t* p = process_list_head; p; p = p->next)
@@ -277,7 +292,7 @@ void process_terminate(process_t* proc) {
 
     if (parent) {
         proc->zombie = true;
-        signal_child_exited(parent, proc);
+        unix_signal_child_exited(parent, proc);
         scheduler_wake_all(&parent->child_wq);
         spinlock_release(&process_lock);
         arch_restore_interrupts(irq);
@@ -353,6 +368,47 @@ static void thread_stack_release(thread_stack_t* st) {
     free(st);
 }
 
+void thread_apply_clone_opts(thread_t* t, const process_clone_opts_t* opts) {
+    if (opts->child_stack) {
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+        t->regs->rsp = opts->child_stack;
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+        t->regs->x[2] = opts->child_stack;
+#endif
+    }
+    if (opts->set_tls) {
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+        t->fs_base = opts->tls;
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+        t->regs->x[4] = opts->tls;
+#endif
+    }
+    t->clear_child_tid = opts->clear_tid_addr;
+}
+
+static void publish_tid(process_t* proc, uint64_t addr, uint32_t tid) {
+    if (addr) copy_to_user(proc, (void*)addr, &tid, sizeof(tid));
+}
+
+int process_spawn_thread(process_t* proc, thread_t* parent, const struct registers* frame, const process_clone_opts_t* opts) {
+    uint64_t fs_base = parent->fs_base;
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+    fs_base = read_msr(IA32_FS_BASE);
+#endif
+    thread_t* t = thread_clone_user(parent, frame, NULL, fs_base);
+    if (!t) return -1;
+
+    t->blocked_signals = parent->blocked_signals;
+    thread_apply_clone_opts(t, opts);
+    publish_tid(proc, opts->parent_tid_addr, t->id);
+    publish_tid(proc, opts->child_tid_addr, t->id);
+
+    int tid = (int)t->id;
+    process_attach_thread(proc, t);
+    scheduler_enqueue(t);
+    return tid;
+}
+
 process_t* process_clone(process_t* parent, thread_t* parent_thread, const struct registers* frame, const process_clone_opts_t* opts) {
     if (!parent || !parent_thread || !frame) return NULL;
 
@@ -422,7 +478,7 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     for (int i = 0; i < MAX_FILES_PER_PROCESS; i++)
         fd_entry_ref(&child->fds[i]);
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
-    signal_state_fork(&child->signals, &parent->signals);
+    unix_signal_state_fork(&child->signals, &parent->signals);
 
     uint64_t fs_base = parent_thread->fs_base;
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
@@ -433,25 +489,13 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
         thread_stack_release(stack);
         goto fail_pt;
     }
-    t->process = child;
+    process_attach_thread(child, t);
     child->main_thread = t;
     child->main_tid = t->id;
+    t->blocked_signals = parent_thread->blocked_signals;
 
     if (opts) {
-        if (opts->child_stack) {
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-            t->regs->rsp = opts->child_stack;
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-            t->regs->x[2] = opts->child_stack;
-#endif
-        }
-        if (opts->set_tls) {
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-            t->fs_base = opts->tls;
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-            t->regs->x[4] = opts->tls;
-#endif
-        }
+        thread_apply_clone_opts(t, opts);
         if (opts->child_tid_addr) {
             uint32_t* slot = (uint32_t*)vm_user_to_kernel(child->page_table, opts->child_tid_addr);
             if (slot) *slot = t->id;
@@ -485,7 +529,7 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     thread_stack_release(old_stack);
 
     process_close_cloexec_fds(proc);
-    signal_state_exec(&proc->signals);
+    unix_signal_state_exec(&proc->signals);
 
     proc->owned_pages = prepared->pages;
     thread->stacks.main = prepared->stack;

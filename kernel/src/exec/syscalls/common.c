@@ -4,7 +4,7 @@
 #include <lib/screen.h>
 #include <arch/common.h>
 #include <arch/signal.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 #include "common.h"
 
@@ -48,7 +48,7 @@ static bool deliver_after_syscall(
     bool interrupted = (int64_t)demote_restart(abi, process, regs, retval) == SIGERR_RESTART;
     sig_delivery_t delivery;
 
-    if (!signal_next_delivery(&delivery)) {
+    if (!unix_signal_next_delivery(&delivery)) {
         if (interrupted) restart_syscall(regs, sregs);
         return interrupted;
     }
@@ -61,7 +61,7 @@ static bool deliver_after_syscall(
     if (!interrupted || !(delivery.action.flags & SA_RESTART))
         arch_syscall_advance(regs);
 
-    return signal_enter_handler(regs, &delivery);
+    return unix_signal_enter_handler(regs, &delivery);
 }
 
 bool syscall_handler(registers_t* regs) {

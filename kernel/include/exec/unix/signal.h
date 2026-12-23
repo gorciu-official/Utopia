@@ -104,9 +104,6 @@ typedef struct {
     sig_action_t actions[SIG_MAX + 1];
     sig_info_t infos[SIG_MAX + 1];
     sigmask_t pending;
-    sigmask_t blocked;
-    sigmask_t restore_mask;
-    bool restore_mask_valid;
     bool stopped;
     uint64_t altstack_sp;
     uint64_t altstack_size;
@@ -135,44 +132,44 @@ typedef struct {
     sigmask_t saved_mask;
 } sig_delivery_t;
 
-void signal_state_init(signal_state_t* s);
-void signal_state_fork(signal_state_t* child, const signal_state_t* parent);
-void signal_state_exec(signal_state_t* s);
+void unix_signal_state_init(signal_state_t* s);
+void unix_signal_state_fork(signal_state_t* child, const signal_state_t* parent);
+void unix_signal_state_exec(signal_state_t* s);
 
-int signal_send_locked(struct process* proc, int sig, const sig_info_t* info);
-void signal_send(struct process* proc, int sig, const sig_info_t* info);
-int signal_send_pid(int pid, int sig, const sig_info_t* info);
-int signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info);
-int signal_send_all(const struct process* sender, int sig, const sig_info_t* info);
-int signal_send_tid(int tgid, int tid, int sig, const sig_info_t* info);
-void signal_force(struct process* proc, int sig, const sig_info_t* info);
-void signal_child_exited(struct process* parent, const struct process* child);
+int unix_signal_send_locked(struct process* proc, int sig, const sig_info_t* info);
+void unix_signal_send(struct process* proc, int sig, const sig_info_t* info);
+int unix_signal_send_pid(int pid, int sig, const sig_info_t* info);
+int unix_signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info);
+int unix_signal_send_all(const struct process* sender, int sig, const sig_info_t* info);
+int unix_signal_send_tid(int tgid, int tid, int sig, const sig_info_t* info);
+void unix_signal_force(struct process* proc, int sig, const sig_info_t* info);
+void unix_signal_child_exited(struct process* parent, const struct process* child);
 
-bool signal_pending_current(void);
-int signal_dequeue(struct process* proc, sig_info_t* out);
+bool unix_signal_pending_current(void);
+int unix_signal_dequeue(struct process* proc, sig_info_t* out);
 
-sig_disposition_t signal_default_disposition(int sig);
-sig_disposition_t signal_disposition(const signal_state_t* s, int sig);
-bool signal_is_ignored(const signal_state_t* s, int sig);
-sig_disposition_t signal_resolve(struct process* proc, int sig, const sig_info_t* info, sig_delivery_t* out);
+sig_disposition_t unix_signal_default_disposition(int sig);
+sig_disposition_t unix_signal_disposition(const signal_state_t* s, int sig);
+bool unix_signal_is_ignored(const signal_state_t* s, int sig);
+sig_disposition_t unix_signal_resolve(struct process* proc, int sig, const sig_info_t* info, sig_delivery_t* out);
 
-int signal_next_delivery(sig_delivery_t* out);
-bool signal_enter_handler(registers_t* regs, const sig_delivery_t* delivery);
-bool signal_deliver_interrupt(registers_t* regs);
-void signal_stop_current(struct process* proc);
-void signal_fault_current(int sig, int code, uint64_t addr, registers_t* regs);
-void signal_terminate_current(int sig, bool core);
+int unix_signal_next_delivery(sig_delivery_t* out);
+bool unix_signal_enter_handler(registers_t* regs, const sig_delivery_t* delivery);
+bool unix_signal_deliver_interrupt(registers_t* regs);
+void unix_signal_stop_current(struct process* proc);
+void unix_signal_fault_current(int sig, int code, uint64_t addr, registers_t* regs);
+void unix_signal_terminate_current(int sig, bool core);
 
-int signal_action_get(struct process* proc, int sig, sig_action_t* out);
-int signal_action_set(struct process* proc, int sig, const sig_action_t* act, sig_action_t* old);
+int unix_signal_action_get(struct process* proc, int sig, sig_action_t* out);
+int unix_signal_action_set(struct process* proc, int sig, const sig_action_t* act, sig_action_t* old);
 
-int signal_mask_change(struct process* proc, int how, const sigmask_t* set, sigmask_t* old);
-void signal_mask_restore(struct process* proc, sigmask_t mask);
-sigmask_t signal_pending_mask(struct process* proc);
+int unix_signal_mask_change(struct process* proc, int how, const sigmask_t* set, sigmask_t* old);
+void unix_signal_mask_restore(struct process* proc, sigmask_t mask);
+sigmask_t unix_signal_pending_mask(struct process* proc);
 
-void signal_suspend_begin(struct process* proc, sigmask_t mask);
-void signal_suspend_end(struct process* proc);
+void unix_signal_suspend_begin(struct process* proc, sigmask_t mask);
+void unix_signal_suspend_end(struct process* proc);
 
-int signal_altstack_get(struct process* proc, uint64_t cur_sp, sig_altstack_t* out);
-int signal_altstack_set(struct process* proc, uint64_t cur_sp, const sig_altstack_t* ss, sig_altstack_t* old);
-uint64_t signal_select_stack(struct process* proc, const sig_action_t* action, uint64_t user_sp);
+int unix_signal_altstack_get(struct process* proc, uint64_t cur_sp, sig_altstack_t* out);
+int unix_signal_altstack_set(struct process* proc, uint64_t cur_sp, const sig_altstack_t* ss, sig_altstack_t* old);
+uint64_t unix_signal_select_stack(struct process* proc, const sig_action_t* action, uint64_t user_sp);

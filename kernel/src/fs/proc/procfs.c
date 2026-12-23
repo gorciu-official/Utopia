@@ -33,5 +33,6 @@ void procfs_init(const char* cmdline) {
 
     vfs_register_driver(&procfs.driver);
     procfs_register_builtin_files(cmdline);
+    procfs_register_system_files();
     procfs_register_pid_directories(procfs.root);
 }

@@ -343,6 +343,18 @@ static int ioctl_tty(process_t* process, unsigned long cmd, void* arg) {
     }
 }
 
+static syscall_result_t set_nonblock_ioctl(process_t* process, int fd, const void* uarg) {
+    if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used) return SCRC(-EBADF);
+
+    int enabled;
+    if (copy_from_user(process, &enabled, uarg, sizeof(enabled)) != 0) return SCRC(-EFAULT);
+
+    file_desc_t* desc = &process->fds[fd];
+    desc->flags = enabled ? desc->flags | O_NONBLOCK : desc->flags & ~O_NONBLOCK;
+    fd_apply_nonblock(desc->vnode, enabled);
+    return SCRC(0);
+}
+
 SYSCALL_DEFINE_LINUX(ioctl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -350,6 +362,9 @@ SYSCALL_DEFINE_LINUX(ioctl) {
     int fd = (int)regs->arg1;
     unsigned long cmd = regs->arg2;
     void* arg = (void*)regs->arg3;
+
+    if (cmd == FIONBIO)
+        return set_nonblock_ioctl(process, fd, arg);
 
     if (fd >= 0 && fd < MAX_FILES_PER_PROCESS && process->fds[fd].used) {
         vnode_t* node = process->fds[fd].vnode;
