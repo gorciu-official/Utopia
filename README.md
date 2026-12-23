@@ -79,14 +79,6 @@ Some checked programs and applications are listed here.
 
 </div>
 
-**systemd:**
-
-<div align="center">
-
-![systemd](./docs/assets/ss-systemd.png)
-
-</div>
-
 **X.Org:**
 
 <div align="center">
@@ -96,7 +88,15 @@ Some checked programs and applications are listed here.
 
 </div>
 
+**systemd:**
+
+<div align="center">
+
+![systemd](./docs/assets/ss-systemd.png)
+
 *although it doesn't fully work as shown in the image, it still gets quite far in initialization before freezing*
+
+</div>
 
 ## Additional notes
 
