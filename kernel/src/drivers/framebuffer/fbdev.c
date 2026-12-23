@@ -190,6 +190,13 @@ static int fbdev_ioctl(vnode_t* node, process_t* proc, unsigned long cmd, void* 
     }
 }
 
+static void fbdev_claim_display(void) {
+    process_t* proc = process_get_current();
+
+    if (proc && !framebuffer_is_graphics())
+        framebuffer_set_graphics(true, proc->pid);
+}
+
 static int fbdev_mmap(vnode_t* node, uint64_t offset, uint64_t length, uint64_t* phys_out) {
     (void)node;
     uint64_t total = (fbdev_size() + FBDEV_PAGE - 1) & ~(FBDEV_PAGE - 1);
@@ -198,6 +205,7 @@ static int fbdev_mmap(vnode_t* node, uint64_t offset, uint64_t length, uint64_t*
         return -VFS_EINVAL;
 
     *phys_out = framebuffer_get_phys() + offset;
+    fbdev_claim_display();
     return 0;
 }
 

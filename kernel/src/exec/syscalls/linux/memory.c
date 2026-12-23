@@ -108,31 +108,6 @@ static int mm_unmap_range(process_t* process, uint64_t va, uint64_t pages) {
     return 0;
 }
 
-static int mm_populate_anonymous(process_t* process, uint64_t va, uint64_t pages, vm_flags_t pflags) {
-    for (uint64_t i = 0; i < pages; i++) {
-        uint64_t addr = va + i * MM_PAGE;
-
-        uint64_t* page = pt_pool_alloc();
-        if (!page) goto oom;
-
-        if (vm_page_list_add(&process->owned_pages, page) != 0) {
-            free(page);
-            goto oom;
-        }
-
-        if (map_page_4k(process->page_table, addr, hhdm_virt_to_phys(page), pflags) != 0) {
-            vm_page_list_remove(&process->owned_pages, page);
-            free(page);
-            goto oom;
-        }
-    }
-    return 0;
-
-oom:
-    mm_release_range(process, va, pages);
-    return -ENOMEM;
-}
-
 static int mm_pick_address(process_t* process, uint64_t hint, uint64_t flags,
                            uint64_t size, uint64_t* out, bool* bump) {
     uint64_t pages = size / MM_PAGE;
@@ -171,7 +146,7 @@ static int mm_pick_address(process_t* process, uint64_t hint, uint64_t flags,
     return -ENOMEM;
 }
 
-static int mm_map_lazy_file(process_t* process, uint64_t va, uint64_t pages,
+static int mm_map_lazy(process_t* process, uint64_t va, uint64_t pages,
                             vm_flags_t pflags, vnode_t* node, uint64_t offset) {
     if (vma_insert(&process->vmas, va, va + pages * MM_PAGE, pflags, node, offset) != 0)
         return -ENOMEM;
@@ -251,10 +226,8 @@ static syscall_result_t do_mmap(syscall_regs_t* regs, process_t* process, thread
 
     if (device_map)
         err = mm_map_phys_range(process, target, pages, pflags, device_phys);
-    else if (node)
-        err = mm_map_lazy_file(process, target, pages, pflags, node, offset);
     else
-        err = mm_populate_anonymous(process, target, pages, pflags);
+        err = mm_map_lazy(process, target, pages, pflags, node, offset);
     if (err) return SCRC(err);
 
     if (bump) process->mmap_current = target + alloc_size;

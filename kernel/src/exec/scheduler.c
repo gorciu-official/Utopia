@@ -5,6 +5,7 @@
 #include <exec/process.h>
 #include <exec/unix/signal.h>
 #include <exec/unix/itimer.h>
+#include <exec/unix/futex.h>
 #include <mm/vmm.h>
 #include <mm/pmm.h>
 #include <lib/screen.h>
@@ -337,6 +338,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
         scheduler_wake_all(&sleep_wq);
 
     unix_itimer_tick();
+    unix_futex_tick();
 
     #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     bool interrupted_kernel = (regs->cs & 3) == 0;
@@ -598,10 +600,6 @@ bool scheduler_sleep_until(uint64_t deadline_ns) {
         if (!scheduler_wait_interruptible(&sleep_wq, seq))
             return false;
     }
-}
-
-bool scheduler_wait_tick(void) {
-    return scheduler_wait_interruptible(&sleep_wq, wait_queue_snapshot(&sleep_wq));
 }
 
 thread_t* scheduler_get_current_thread(void) {

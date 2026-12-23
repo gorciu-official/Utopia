@@ -13,6 +13,7 @@
 typedef struct futex_waiter {
     uint32_t* key;
     uint32_t bitset;
+    uint64_t deadline_ns;
     bool woken;
     wait_queue_t wq;
     struct futex_waiter* next;
@@ -54,13 +55,22 @@ static void append_waiter(futex_waiter_t* waiter) {
     *link = waiter;
 }
 
-static bool sleep_on(futex_waiter_t* waiter, uint64_t seq, bool timed) {
-    if (timed) return scheduler_wait_tick();
-    return scheduler_wait_interruptible(&waiter->wq, seq);
+static bool is_expired(const futex_waiter_t* waiter, uint64_t now) {
+    return waiter->deadline_ns && now >= waiter->deadline_ns;
+}
+
+void unix_futex_tick(void) {
+    if (!__atomic_load_n(&waiters, __ATOMIC_ACQUIRE)) return;
+
+    uint64_t now = clock_get_ns_time();
+    unsigned long irq = lock();
+    for (futex_waiter_t* w = waiters; w; w = w->next)
+        if (is_expired(w, now)) scheduler_wake_all(&w->wq);
+    unlock(irq);
 }
 
 int unix_futex_wait(process_t* proc, uint64_t addr, uint32_t expected, uint32_t bitset, uint64_t deadline_ns) {
-    futex_waiter_t self = { .bitset = bitset, .wq = WAIT_QUEUE_INIT };
+    futex_waiter_t self = { .bitset = bitset, .deadline_ns = deadline_ns, .wq = WAIT_QUEUE_INIT };
     int err = resolve_key(proc, addr, &self.key);
     if (err) return err;
 
@@ -73,12 +83,12 @@ int unix_futex_wait(process_t* proc, uint64_t addr, uint32_t expected, uint32_t 
 
     bool interrupted = false;
     while (!self.woken) {
-        if (deadline_ns && clock_get_ns_time() >= deadline_ns) { err = -ETIMEDOUT; break; }
+        if (is_expired(&self, clock_get_ns_time())) { err = -ETIMEDOUT; break; }
         if (interrupted) { err = deadline_ns ? SIGERR_INTR : SIGERR_RESTART; break; }
 
         uint64_t seq = wait_queue_snapshot(&self.wq);
         unlock(irq);
-        interrupted = !sleep_on(&self, seq, deadline_ns != 0);
+        interrupted = !scheduler_wait_interruptible(&self.wq, seq);
         irq = lock();
     }
 

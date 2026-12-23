@@ -5,6 +5,7 @@
 #include <mm/pmm.h>
 #include <mm/user.h>
 #include <exec/unix/socket.h>
+#include <exec/unix/inet.h>
 
 #include "../common.h"
 #include "common.h"
@@ -13,7 +14,10 @@
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
 #define AF_UNIX     1
+#define AF_INET     2
 #define SOCK_STREAM 1
+#define SOCK_DGRAM  2
+#define IPPROTO_UDP 17
 
 #define SOCK_NONBLOCK O_NONBLOCK
 #define SOCK_CLOEXEC  O_CLOEXEC
@@ -112,11 +116,26 @@ static bool flags_supported(int flags) {
     return (flags & ~(SOCK_CLOEXEC | SOCK_NONBLOCK)) == 0;
 }
 
+static int create_inet_socket(process_t* process, int type, int protocol) {
+    if ((type & 0xf) != SOCK_DGRAM) return -ESOCKTNOSUPPORT;
+    if (!flags_supported(type & ~0xf)) return -EINVAL;
+    if (protocol != 0 && protocol != IPPROTO_UDP) return -EPROTONOSUPPORT;
+
+    vnode_t* node = inet_stub_socket_create();
+    if (!node) return -ENOMEM;
+
+    int fd = fd_install(process, node, type);
+    if (fd < 0) node->ops->release(node);
+    return fd;
+}
+
 SYSCALL_DEFINE_LINUX(socket) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
     int type = (int)regs->arg2;
+    if ((int)regs->arg1 == AF_INET)
+        return SCRC(create_inet_socket(process, type, (int)regs->arg3));
     if ((int)regs->arg1 != AF_UNIX) return SCRC(-EAFNOSUPPORT);
     if ((type & 0xf) != SOCK_STREAM) return SCRC(-ESOCKTNOSUPPORT);
     if (!flags_supported(type & ~0xf)) return SCRC(-EINVAL);
