@@ -64,6 +64,7 @@ Some checked programs and applications are listed here.
 
 **In active porting:**
 
+- [i3](https://i3wm.org/)
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
@@ -79,14 +80,6 @@ Some checked programs and applications are listed here.
 
 </div>
 
-**systemd:**
-
-<div align="center">
-
-![systemd](./docs/assets/ss-systemd.png)
-
-</div>
-
 **X.Org:**
 
 <div align="center">
@@ -96,7 +89,15 @@ Some checked programs and applications are listed here.
 
 </div>
 
+**systemd:**
+
+<div align="center">
+
+![systemd](./docs/assets/ss-systemd.png)
+
 *although it doesn't fully work as shown in the image, it still gets quite far in initialization before freezing*
+
+</div>
 
 ## Additional notes
 

@@ -27,6 +27,7 @@ void panic(const char* message, registers_t *regs) {
 
     arch_cli();
     context_switch_lock = true;
+    framebuffer_set_graphics(false, 0);
 
     if (__atomic_exchange_n(&panicked, true, __ATOMIC_SEQ_CST)) {
         framebuffer_cursor_set_visible(false);

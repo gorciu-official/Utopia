@@ -6,7 +6,7 @@
 #include "internal.h"
 
 bool vnode_is_unix_socket(const vnode_t* node) {
-    return node && node->type == VNODE_TYPE_SOCKET;
+    return node && node->ops == &unix_socket_ops;
 }
 
 vnode_t* unix_socket_vnode(unix_socket_t* sock) {

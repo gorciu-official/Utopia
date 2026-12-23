@@ -303,7 +303,21 @@ static int ioctl_keyboard(process_t* process, unsigned long cmd, void* arg) {
 
 static bool is_tty_ioctl(unsigned long cmd) {
     return cmd == TCGETS || cmd == TCSETS || cmd == TCSETSW || cmd == TCSETSF
-        || cmd == TIOCGPGRP || cmd == TIOCSPGRP;
+        || cmd == TIOCGPGRP || cmd == TIOCSPGRP || cmd == TIOCGWINSZ;
+}
+
+static bool fd_is_tty(process_t* process, int fd) {
+    if (fd < 0 || fd >= MAX_FILES_PER_PROCESS || !process->fds[fd].used) return false;
+
+    vnode_t* vnode = process->fds[fd].vnode;
+    return (!vnode && fd <= 2) || vnode_is_console(vnode);
+}
+
+static int ioctl_winsize_get(process_t* process, void* arg) {
+    struct winsize winsize = {0};
+    winsize.ws_col = framebuffer_get_width() / framebuffer_font_width();
+    winsize.ws_row = framebuffer_get_height() / framebuffer_font_height();
+    return (arg && copy_to_user(process, arg, &winsize, sizeof(winsize)) == 0) ? 0 : -EFAULT;
 }
 
 static int ioctl_termios_get(process_t* process, void* arg) {
@@ -339,6 +353,7 @@ static int ioctl_tty(process_t* process, unsigned long cmd, void* arg) {
     case TCGETS:     return ioctl_termios_get(process, arg);
     case TIOCGPGRP:  return ioctl_pgrp_get(process, arg);
     case TIOCSPGRP:  return ioctl_pgrp_set(process, arg);
+    case TIOCGWINSZ: return ioctl_winsize_get(process, arg);
     default:         return ioctl_termios_set(process, arg);
     }
 }
@@ -377,7 +392,7 @@ SYSCALL_DEFINE_LINUX(ioctl) {
     }
 
     if (is_tty_ioctl(cmd))
-        return SCRC(ioctl_tty(process, cmd, arg));
+        return SCRC(fd_is_tty(process, fd) ? ioctl_tty(process, cmd, arg) : -VFS_ENOTTY);
 
     if (cmd == KDSETMODE) {
         /* the argument is the mode itself, not a pointer */
@@ -390,12 +405,6 @@ SYSCALL_DEFINE_LINUX(ioctl) {
     } else if (cmd == KDGETMODE) {
         int mode = framebuffer_is_graphics() ? KD_GRAPHICS : KD_TEXT;
         if (!arg || copy_to_user(process, arg, &mode, sizeof(mode)) != 0)
-            return SCRC(-EFAULT);
-    } else if (cmd == TIOCGWINSZ) {
-        struct winsize winsize = {0};
-        winsize.ws_col = framebuffer_get_width() / framebuffer_font_width();
-        winsize.ws_row = framebuffer_get_height() / framebuffer_font_height();
-        if (!arg || copy_to_user(process, arg, &winsize, sizeof(winsize)) != 0)
             return SCRC(-EFAULT);
     }
 
