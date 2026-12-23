@@ -51,3 +51,5 @@ $(KERNEL_RUST_ARCHIVE): $(KERNEL_SRC_DIR)/rust/Cargo.toml $(KERNEL_SRC_DIR)/rust
 kernel: $(KERNEL_OBJECTS)
 	@echo -e "\033[1;33m[*]\033[0m Linking objects -> kernel binary"
 	@$(LD) $(KERNEL_LDFLAGS) -o $(KERNEL_BIN) $(KERNEL_OBJECTS)
+
+-include $(KERNEL_C_OBJECTS:.o=.d)

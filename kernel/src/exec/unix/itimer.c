@@ -1,7 +1,7 @@
 #include <arch/common.h>
 #include <drivers/clock.h>
-#include <exec/itimer.h>
-#include <exec/signal.h>
+#include <exec/unix/itimer.h>
+#include <exec/unix/signal.h>
 #include <lib/spinlock.h>
 
 static int armed_timers = 0;
@@ -27,7 +27,7 @@ static uint64_t remaining_ns(const process_t* proc, uint64_t now) {
     return proc->itimer_real_deadline_ns - now;
 }
 
-void itimer_real_disarm_locked(process_t* proc) {
+void unix_itimer_real_disarm_locked(process_t* proc) {
     if (!is_armed(proc)) return;
     proc->itimer_real_deadline_ns = 0;
     proc->itimer_real_interval_ns = 0;
@@ -36,7 +36,7 @@ void itimer_real_disarm_locked(process_t* proc) {
 
 static void arm_locked(process_t* proc, uint64_t now, uint64_t value_ns, uint64_t interval_ns) {
     if (!value_ns) {
-        itimer_real_disarm_locked(proc);
+        unix_itimer_real_disarm_locked(proc);
         return;
     }
     if (!is_armed(proc))
@@ -45,7 +45,7 @@ static void arm_locked(process_t* proc, uint64_t now, uint64_t value_ns, uint64_
     proc->itimer_real_interval_ns = interval_ns;
 }
 
-void itimer_real_set(process_t* proc, uint64_t value_ns, uint64_t interval_ns, uint64_t* old_value_ns, uint64_t* old_interval_ns) {
+void unix_itimer_real_set(process_t* proc, uint64_t value_ns, uint64_t interval_ns, uint64_t* old_value_ns, uint64_t* old_interval_ns) {
     uint64_t now = clock_get_ns_time();
     unsigned long irq = itimer_lock();
 
@@ -56,7 +56,7 @@ void itimer_real_set(process_t* proc, uint64_t value_ns, uint64_t interval_ns, u
     itimer_unlock(irq);
 }
 
-void itimer_real_get(process_t* proc, uint64_t* value_ns, uint64_t* interval_ns) {
+void unix_itimer_real_get(process_t* proc, uint64_t* value_ns, uint64_t* interval_ns) {
     uint64_t now = clock_get_ns_time();
     unsigned long irq = itimer_lock();
 
@@ -72,13 +72,13 @@ static void expire_locked(process_t* proc, uint64_t now) {
     if (interval)
         proc->itimer_real_deadline_ns += (1 + (now - proc->itimer_real_deadline_ns) / interval) * interval;
     else
-        itimer_real_disarm_locked(proc);
+        unix_itimer_real_disarm_locked(proc);
 
     sig_info_t info = { .signo = SIGALRM, .code = SI_KERNEL };
-    signal_send_locked(proc, SIGALRM, &info);
+    unix_signal_send_locked(proc, SIGALRM, &info);
 }
 
-void itimer_tick(void) {
+void unix_itimer_tick(void) {
     if (!__atomic_load_n(&armed_timers, __ATOMIC_ACQUIRE)) return;
 
     uint64_t now = clock_get_ns_time();

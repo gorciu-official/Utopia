@@ -1,4 +1,5 @@
 #include <types.h>
+#include <arch/common.h>
 #include <fs/filesystem.h>
 #include <exec/process.h>
 #include <mm/pmm.h>
@@ -48,14 +49,26 @@ static int populate_page(process_t* proc, const vm_area_t* area, uint64_t page_v
     return -1;
 }
 
-int vm_fault_in(process_t* proc, uint64_t addr, bool write, bool exec) {
+static int fault_in_locked(process_t* proc, uint64_t addr, bool write, bool exec) {
     if (!proc || !proc->page_table) return -1;
 
     vm_area_t* area = vma_find(&proc->vmas, addr);
     if (!area || !area_allows(area, write, exec)) return -1;
 
     uint64_t page_va = addr & ~(FAULT_PAGE_SIZE - 1);
-    if (vm_user_to_kernel(proc->page_table, page_va)) return -1;
+    // a sibling thread may have populated it first
+    if (vm_user_to_kernel(proc->page_table, page_va)) return proc->live_threads > 1 ? 0 : -1;
 
     return populate_page(proc, area, page_va);
+}
+
+int vm_fault_in(process_t* proc, uint64_t addr, bool write, bool exec) {
+    if (!proc) return -1;
+
+    unsigned long irq = arch_save_interrupts();
+    spinlock_acquire(&proc->mm_lock);
+    int result = fault_in_locked(proc, addr, write, exec);
+    spinlock_release(&proc->mm_lock);
+    arch_restore_interrupts(irq);
+    return result;
 }

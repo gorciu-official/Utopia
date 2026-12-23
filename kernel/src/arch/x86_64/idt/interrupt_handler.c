@@ -5,7 +5,7 @@
 #include <lib/screen.h>
 #include <arch/x86_64/pmio.h>
 #include <exec/scheduler.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 #include <exec/process.h>
 #include <mm/fault.h>
 #include <kernel/panic.h>
@@ -58,7 +58,7 @@ registers_t* isr_handler(registers_t* regs) {
         int fault_sig = (regs->cs & 3) == 3 ? user_exception_signal(regs->int_no) : 0;
         if (fault_sig) {
             locked_printf("Fatal signal %d at %p (user-mode exception %d)", fault_sig, regs->rip, regs->int_no);
-            signal_fault_current(fault_sig, SI_KERNEL, regs->rip, regs);
+            unix_signal_fault_current(fault_sig, SI_KERNEL, regs->rip, regs);
             return regs;
         }
 

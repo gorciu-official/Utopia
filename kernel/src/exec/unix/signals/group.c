@@ -1,5 +1,5 @@
 #include <exec/process.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 #include "lock.h"
 
@@ -9,7 +9,7 @@
 #define LIVE_TARGET(p) \
     (!p->zombie && p->main_thread)
 
-int signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info) {
+int unix_signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info) {
     if (pgid == 0 || !VALID_SIGNAL(sig))
         return SIGERR_INVAL;
 
@@ -20,7 +20,7 @@ int signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info) {
         if (p->pgid != pgid || !LIVE_TARGET(p))
             continue;
 
-        signal_send_locked(p, sig, info);
+        unix_signal_send_locked(p, sig, info);
         delivered++;
     }
 
@@ -28,7 +28,7 @@ int signal_send_pgrp(uint32_t pgid, int sig, const sig_info_t* info) {
     return delivered ? 0 : SIGERR_SRCH;
 }
 
-int signal_send_all(const process_t* sender, int sig, const sig_info_t* info) {
+int unix_signal_send_all(const process_t* sender, int sig, const sig_info_t* info) {
     if (!VALID_SIGNAL(sig))
         return SIGERR_INVAL;
 
@@ -39,7 +39,7 @@ int signal_send_all(const process_t* sender, int sig, const sig_info_t* info) {
         if (p == sender || p->pid == 1 || !LIVE_TARGET(p))
             continue;
 
-        signal_send_locked(p, sig, info);
+        unix_signal_send_locked(p, sig, info);
         delivered++;
     }
 

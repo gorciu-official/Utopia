@@ -4,7 +4,7 @@
 #include <kernel/panic.h>
 #include <exec/scheduler.h>
 #include <exec/process.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 #include <arch/signal.h>
 #include <mm/fault.h>
 
@@ -80,7 +80,7 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
 
         if (is_signal_return_fault(regs, cause)) {
             if (!arch_signal_return(regs, process_get_current()))
-                signal_terminate_current(FAULT_SIGSEGV, true);
+                unix_signal_terminate_current(FAULT_SIGSEGV, true);
             return regs;
         }
 
@@ -92,7 +92,7 @@ registers_t* arch_interrupt_handler(registers_t* regs) {
                 "Fatal signal %d at %p (scause=%d, stval=%p)\n",
                 sig, regs->sepc, (int)cause, regs->stval
             );
-            signal_fault_current(sig, SEGV_MAPERR, regs->stval, regs);
+            unix_signal_fault_current(sig, SEGV_MAPERR, regs->stval, regs);
             return regs;
         }
 

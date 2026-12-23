@@ -1,7 +1,7 @@
 #pragma once
 
 #include <arch/common.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 #define SIGNAL_RETURN_TRAMPOLINE 0xFFFFFFFFFFFFF000ULL
 

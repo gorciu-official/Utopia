@@ -50,13 +50,15 @@ Some checked programs and applications are listed here.
 
 **Important software that I checked and works:**
 
+- [X.Org](https://x.org)
 - DOOM (specifically this port: [fbDOOM](https://github.com/maximevince/fbDOOM))
-- [Python](https://github.com/python/CPython)
-- [bash](https://www.gnu.org/software/bash/)
+- [GNU bash](https://www.gnu.org/software/bash/) and its dependencies (like GNU readline)
+- [GNU coreutils](https://www.gnu.org/software/bash/)
 - [clang](https://clang.llvm.org/) (but not LLVM linker or binutils)
 
 **Other working software:**
 
+- [Python](https://github.com/python/CPython)
 - [nsh](https://github.com/na-razie-bez-nicku/nsh) - unmaintained
 - [JUAMP](https://github.com/gorciu-official/JUAMP) - unmaintained
 
@@ -64,7 +66,6 @@ Some checked programs and applications are listed here.
 
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
-- [X.Org](https://x.org)
 - [binutils](https://www.gnu.org/software/binutils/)
 - certain parts of [inetutils](https://www.gnu.org/software/inetutils/)
 
@@ -72,11 +73,28 @@ Some checked programs and applications are listed here.
 
 **DOOM (yay):**
 
+<div align="center">
+
 ![DOOM](./docs/assets/ss-doom.png)
+
+</div>
 
 **systemd:**
 
+<div align="center">
+
 ![systemd](./docs/assets/ss-systemd.png)
+
+</div>
+
+**X.Org:**
+
+<div align="center">
+
+![X.Org](./docs/assets/ss-xorg1.png)
+![X.Org](./docs/assets/ss-xorg2.png)
+
+</div>
 
 *although it doesn't fully work as shown in the image, it still gets quite far in initialization before freezing*
 

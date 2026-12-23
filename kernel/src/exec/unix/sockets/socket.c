@@ -1,4 +1,5 @@
 #include <arch/common.h>
+#include <fs/pipe.h>
 #include <lib/string.h>
 #include <mm/pmm.h>
 
@@ -30,6 +31,18 @@ unix_socket_t* unix_socket_create(void) {
 
 void unix_socket_set_owner(unix_socket_t* sock, uint32_t pid) {
     sock->owner_pid = pid;
+}
+
+void unix_socket_apply_nonblock(unix_socket_t* sock) {
+    pipe_set_nonblock(sock->rx, sock->nonblock);
+    pipe_set_nonblock(sock->tx, sock->nonblock);
+}
+
+void unix_socket_set_nonblock(unix_socket_t* sock, bool nonblock) {
+    unsigned long flags = unix_lock_irqsave();
+    sock->nonblock = nonblock;
+    unix_socket_apply_nonblock(sock);
+    unix_unlock_irqrestore(flags);
 }
 
 void unix_socket_local_address(unix_socket_t* sock, unix_address_t* out) {

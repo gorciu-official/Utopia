@@ -2,7 +2,7 @@
 
 #include <arch/common.h>
 #include <exec/scheduler.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 #include <fs/filesystem.h>
 #include <lib/spinlock.h>
 #include <lib/string.h>

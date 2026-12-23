@@ -22,6 +22,7 @@ typedef enum {
 struct unix_socket {
     vnode_t vnode;
     int refs;
+    bool nonblock;
     unix_state_t state;
     unix_address_t local;
     unix_address_t peer;
@@ -40,6 +41,8 @@ extern const vnode_ops_t unix_socket_ops;
 
 unsigned long unix_lock_irqsave(void);
 void unix_unlock_irqrestore(unsigned long flags);
+
+void unix_socket_apply_nonblock(unix_socket_t* sock);
 
 void unix_registry_remove(unix_socket_t* sock);
 bool unix_registry_add(unix_socket_t* sock);

@@ -6,7 +6,7 @@
 
 #ifdef CONFIG_SYSCALL_ABI_LINUX
 
-#include <exec/signal.h> // for linux signal numbers definitions
+#include <exec/unix/signal.h> // for linux signal numbers definitions
 
 #define USER_VA_LIMIT (1ULL << USER_VA_BITS)
 
@@ -243,6 +243,10 @@ struct rlimit64 {
     uint64_t rlim_max;
 };
 
+#define FIONBIO 0x5421
+
+void fd_apply_nonblock(struct vnode* node, bool nonblock);
+
 #define CLONE_VM             0x00000100
 #define CLONE_FS             0x00000200
 #define CLONE_FILES          0x00000400
@@ -258,6 +262,10 @@ struct rlimit64 {
 #define CLONE_CHILD_SETTID   0x01000000
 #define CLONE_CSIGNAL        0x000000FF
 
+#ifndef ETIMEDOUT
+#define ETIMEDOUT 110
+#endif
+#define CLONE_THREAD_REQUIRED (CLONE_VM | CLONE_SIGHAND | CLONE_THREAD)
 #define CLONE_UNSUPPORTED (CLONE_VM | CLONE_SIGHAND | CLONE_PARENT | CLONE_THREAD | CLONE_NEWNS | CLONE_SYSVSEM)
 
 struct timespec {

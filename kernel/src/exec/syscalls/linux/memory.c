@@ -1,4 +1,5 @@
 #include <config.h>
+#include <arch/common.h>
 
 #include <fs/filesystem.h>
 
@@ -38,7 +39,7 @@ static int grow_process_brk(process_t* process, uint64_t new_break) {
     return 0;
 }
 
-SYSCALL_DEFINE_LINUX(brk) {
+static syscall_result_t do_brk(syscall_regs_t* regs, process_t* process, thread_t* thread) {
     (void)thread;
 
     uint64_t requested_break = regs->arg1;
@@ -189,7 +190,7 @@ static int mm_map_phys_range(process_t* process, uint64_t va, uint64_t pages,
     return 0;
 }
 
-SYSCALL_DEFINE_LINUX(mmap) {
+static syscall_result_t do_mmap(syscall_regs_t* regs, process_t* process, thread_t* thread) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
@@ -280,7 +281,7 @@ static int mm_protect_present_pages(process_t* process, uint64_t va, uint64_t pa
     return 0;
 }
 
-SYSCALL_DEFINE_LINUX(mprotect) {
+static syscall_result_t do_mprotect(syscall_regs_t* regs, process_t* process, thread_t* thread) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
@@ -313,7 +314,7 @@ SYSCALL_DEFINE_LINUX(mprotect) {
     return SCRC(0);
 }
 
-SYSCALL_DEFINE_LINUX(munmap) {
+static syscall_result_t do_munmap(syscall_regs_t* regs, process_t* process, thread_t* thread) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
 
@@ -330,5 +331,29 @@ SYSCALL_DEFINE_LINUX(munmap) {
 
     return SCRC(mm_unmap_range(process, addr, aligned_len / MM_PAGE));
 }
+
+static unsigned long mm_lock(process_t* process) {
+    unsigned long irq = arch_save_interrupts();
+    if (process) spinlock_acquire(&process->mm_lock);
+    return irq;
+}
+
+static void mm_unlock(process_t* process, unsigned long irq) {
+    if (process) spinlock_release(&process->mm_lock);
+    arch_restore_interrupts(irq);
+}
+
+#define DEFINE_MM_SYSCALL(name)                                     \
+    SYSCALL_DEFINE_LINUX(name) {                                    \
+        unsigned long irq = mm_lock(process);                       \
+        syscall_result_t res = do_##name(regs, process, thread);    \
+        mm_unlock(process, irq);                                    \
+        return res;                                                 \
+    }
+
+DEFINE_MM_SYSCALL(brk)
+DEFINE_MM_SYSCALL(mmap)
+DEFINE_MM_SYSCALL(mprotect)
+DEFINE_MM_SYSCALL(munmap)
 
 #endif

@@ -1,13 +1,13 @@
 #include <exec/process.h>
 #include <exec/scheduler.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 
 static bool should_stay_stopped(signal_state_t* s) {
     bool killed = __atomic_load_n(&s->pending, __ATOMIC_SEQ_CST) & SIGBIT(SIGKILL);
     return __atomic_load_n(&s->stopped, __ATOMIC_SEQ_CST) && !killed;
 }
 
-void signal_stop_current(process_t* proc) {
+void unix_signal_stop_current(process_t* proc) {
     signal_state_t* s = &proc->signals;
 
     __atomic_store_n(&s->stopped, true, __ATOMIC_SEQ_CST);

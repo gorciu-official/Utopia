@@ -1,7 +1,7 @@
 #include <types.h>
 #include <config.h>
 #include <mm/user.h>
-#include <exec/signal.h>
+#include <exec/unix/signal.h>
 #include <exec/scheduler.h>
 #include <arch/signal.h>
 
@@ -45,9 +45,9 @@ static sig_info_t sender_info(const process_t* process, int code) {
 }
 
 static void wait_for_signal(process_t* process) {
-    while (!signal_pending_current()) {
+    while (!unix_signal_pending_current()) {
         uint64_t seq = wait_queue_snapshot(&process->signal_wq);
-        if (signal_pending_current())
+        if (unix_signal_pending_current())
             break;
         scheduler_wait(&process->signal_wq, seq);
     }
@@ -64,10 +64,10 @@ SYSCALL_DEFINE_LINUX(pause) {
 static int kill_target(process_t* process, int pid, int sig) {
     sig_info_t info = sender_info(process, SI_USER);
 
-    if (pid > 0)  return signal_send_pid(pid, sig, &info);
-    if (pid == 0) return signal_send_pgrp(process->pgid, sig, &info);
-    if (pid == -1) return signal_send_all(process, sig, &info);
-    return signal_send_pgrp((uint32_t)(-(int64_t)pid), sig, &info);
+    if (pid > 0)  return unix_signal_send_pid(pid, sig, &info);
+    if (pid == 0) return unix_signal_send_pgrp(process->pgid, sig, &info);
+    if (pid == -1) return unix_signal_send_all(process, sig, &info);
+    return unix_signal_send_pgrp((uint32_t)(-(int64_t)pid), sig, &info);
 }
 
 SYSCALL_DEFINE_LINUX(kill) {
@@ -82,7 +82,7 @@ SYSCALL_DEFINE_LINUX(tkill) {
     if (!process) return SCRC(-EINVAL);
 
     sig_info_t info = sender_info(process, SI_TKILL);
-    return SCRC(signal_send_tid(0, (int)regs->arg1, (int)regs->arg2, &info));
+    return SCRC(unix_signal_send_tid(0, (int)regs->arg1, (int)regs->arg2, &info));
 }
 
 SYSCALL_DEFINE_LINUX(tgkill) {
@@ -93,7 +93,7 @@ SYSCALL_DEFINE_LINUX(tgkill) {
         return SCRC(-EINVAL);
 
     sig_info_t info = sender_info(process, SI_TKILL);
-    return SCRC(signal_send_tid((int)regs->arg1, (int)regs->arg2, (int)regs->arg3, &info));
+    return SCRC(unix_signal_send_tid((int)regs->arg1, (int)regs->arg2, (int)regs->arg3, &info));
 }
 
 static sig_action_t action_from_user(const linux_sigaction_t* in) {
@@ -131,7 +131,7 @@ SYSCALL_DEFINE_LINUX(rt_sigaction) {
         act = action_from_user(&user_act);
     }
 
-    int rc = signal_action_set(process, (int)regs->arg1, uact ? &act : NULL, &old);
+    int rc = unix_signal_action_set(process, (int)regs->arg1, uact ? &act : NULL, &old);
     if (rc != 0)
         return SCRC(rc);
 
@@ -159,7 +159,7 @@ SYSCALL_DEFINE_LINUX(rt_sigprocmask) {
     if (uset && copy_from_user(process, &set, uset, sizeof(set)) != 0)
         return SCRC(-EFAULT);
 
-    int rc = signal_mask_change(process, (int)regs->arg1, uset ? &set : NULL, &old);
+    int rc = unix_signal_mask_change(process, (int)regs->arg1, uset ? &set : NULL, &old);
     if (rc != 0)
         return SCRC(rc);
 
@@ -176,7 +176,7 @@ SYSCALL_DEFINE_LINUX(rt_sigpending) {
     if (!valid_sigset_size(regs->arg2))
         return SCRC(-EINVAL);
 
-    sigmask_t pending = signal_pending_mask(process);
+    sigmask_t pending = unix_signal_pending_mask(process);
     if (copy_to_user(process, (void*)regs->arg1, &pending, sizeof(pending)) != 0)
         return SCRC(-EFAULT);
 
@@ -194,7 +194,7 @@ SYSCALL_DEFINE_LINUX(rt_sigsuspend) {
     if (copy_from_user(process, &mask, (const void*)regs->arg1, sizeof(mask)) != 0)
         return SCRC(-EFAULT);
 
-    signal_suspend_begin(process, mask);
+    unix_signal_suspend_begin(process, mask);
     wait_for_signal(process);
     return SCRC(-EINTR);
 }
@@ -204,7 +204,7 @@ SYSCALL_DEFINE_LINUX(rt_sigreturn) {
     if (!process) return SCRC(-EINVAL);
 
     if (!arch_signal_return(regs->frame, process))
-        signal_terminate_current(SIGSEGV, true);
+        unix_signal_terminate_current(SIGSEGV, true);
 
     return SCRC_FRAME_REPLACED();
 }
@@ -225,7 +225,7 @@ SYSCALL_DEFINE_LINUX(sigaltstack) {
         ss = (sig_altstack_t){ .sp = user_ss.sp, .size = user_ss.size, .flags = user_ss.flags };
     }
 
-    int rc = signal_altstack_set(process, user_sp(regs), uss ? &ss : NULL, &old);
+    int rc = unix_signal_altstack_set(process, user_sp(regs), uss ? &ss : NULL, &old);
     if (rc != 0)
         return SCRC(rc);
 

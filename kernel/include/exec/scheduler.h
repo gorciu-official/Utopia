@@ -55,6 +55,13 @@ typedef struct thread {
     wait_queue_t* waiting_on;
     uint64_t      wait_seq;
 
+    uint64_t blocked_signals;
+    uint64_t restore_mask;
+    bool     restore_mask_valid;
+
+    uint64_t clear_child_tid;
+    struct thread* sibling;
+
     // list
     struct thread* next;
 } thread_t;
@@ -85,3 +92,4 @@ void scheduler_wake_all(wait_queue_t* wq);
 bool scheduler_wait_interruptible(wait_queue_t* wq, uint64_t seq);
 void scheduler_interrupt(thread_t* t);
 bool scheduler_sleep_until(uint64_t deadline_ns);
+bool scheduler_wait_tick(void);

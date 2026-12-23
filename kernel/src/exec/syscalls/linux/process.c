@@ -175,6 +175,13 @@ SYSCALL_DEFINE_LINUX(execve) {
     err = exec_status_to_errno(exec_prepare(&req, &prepared));
     if (err) goto out;
 
+    if (process_kill_siblings(process, thread) != 0) {
+        exec_prepared_destroy(&prepared);
+        err = -EAGAIN;
+        goto out;
+    }
+    thread->clear_child_tid = 0;
+
     base = path;
     for (const char* c = path; *c; c++) if (*c == '/' && c[1]) base = c + 1;
 
@@ -200,22 +207,34 @@ static syscall_result_t do_clone(syscall_regs_t* regs, process_t* process, threa
     )
         flags &= ~(uint64_t)CLONE_VM;
 
-    if (flags & CLONE_UNSUPPORTED) return SCRC(-EINVAL);
+    bool new_thread = (flags & CLONE_THREAD) != 0;
+    if (new_thread && (flags & CLONE_THREAD_REQUIRED) != CLONE_THREAD_REQUIRED)
+        return SCRC(-EINVAL);
+    if (!new_thread && (flags & CLONE_UNSUPPORTED)) return SCRC(-EINVAL);
+
+    bool ctid_ok = ctid < USER_VA_LIMIT;
+    bool ptid_ok = ptid < USER_VA_LIMIT;
 
     process_clone_opts_t opts = {
-        .child_stack    = child_stack,
-        .set_tls        = (flags & CLONE_SETTLS) != 0,
-        .tls            = tls,
-        .child_tid_addr = (flags & CLONE_CHILD_SETTID) && ctid < USER_VA_LIMIT ? ctid : 0,
+        .child_stack     = child_stack,
+        .set_tls         = (flags & CLONE_SETTLS) != 0,
+        .tls             = tls,
+        .child_tid_addr  = (flags & CLONE_CHILD_SETTID) && ctid_ok ? ctid : 0,
+        .parent_tid_addr = (flags & CLONE_PARENT_SETTID) && ptid_ok ? ptid : 0,
+        .clear_tid_addr  = (flags & CLONE_CHILD_CLEARTID) && ctid_ok ? ctid : 0,
     };
+
+    if (new_thread) {
+        int tid = process_spawn_thread(process, thread, regs->frame, &opts);
+        return SCRC(tid < 0 ? -ENOMEM : tid);
+    }
 
     process_t* child = process_clone(process, thread, regs->frame, &opts);
     if (!child) return SCRC(-ENOMEM);
 
-    if ((flags & CLONE_PARENT_SETTID) && ptid) {
+    if (opts.parent_tid_addr) {
         uint32_t tid = child->main_tid;
-        if (copy_to_user(process, (void*)ptid, &tid, sizeof(tid)) != 0) {
-        }
+        copy_to_user(process, (void*)ptid, &tid, sizeof(tid));
     }
 
     return SCRC(child->pid);

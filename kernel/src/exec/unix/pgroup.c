@@ -1,5 +1,5 @@
-#include <exec/pgroup.h>
-#include <exec/signal.h>
+#include <exec/unix/pgroup.h>
+#include <exec/unix/signal.h>
 #include <arch/common.h>
 #include <lib/spinlock.h>
 
@@ -35,7 +35,7 @@ static int set_group_locked(process_t* caller, int pid, int pgid) {
     return 0;
 }
 
-int process_group_set(process_t* caller, int pid, int pgid) {
+int unix_process_group_set(process_t* caller, int pid, int pgid) {
     if (!caller || pid < 0 || pgid < 0)
         return SIGERR_INVAL;
 
@@ -67,15 +67,15 @@ static int query(process_t* caller, int pid, bool want_session) {
     return rc;
 }
 
-int process_group_get(process_t* caller, int pid) {
+int unix_process_group_get(process_t* caller, int pid) {
     return query(caller, pid, false);
 }
 
-int process_session_get(process_t* caller, int pid) {
+int unix_process_session_get(process_t* caller, int pid) {
     return query(caller, pid, true);
 }
 
-int process_session_create(process_t* caller) {
+int unix_process_session_create(process_t* caller) {
     if (!caller)
         return SIGERR_INVAL;
 
@@ -94,7 +94,7 @@ int process_session_create(process_t* caller) {
     return rc;
 }
 
-bool process_group_alive(uint32_t pgid) {
+bool unix_process_group_alive(uint32_t pgid) {
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     bool alive = group_has_member_locked(pgid, 0);
@@ -103,7 +103,7 @@ bool process_group_alive(uint32_t pgid) {
     return alive;
 }
 
-bool process_group_in_session(uint32_t pgid, uint32_t sid) {
+bool unix_process_group_in_session(uint32_t pgid, uint32_t sid) {
     unsigned long irq = arch_save_interrupts();
     spinlock_acquire(&process_lock);
     bool found = group_has_member_locked(pgid, sid);

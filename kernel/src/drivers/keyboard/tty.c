@@ -1,7 +1,7 @@
 #include <types.h>
 #include <drivers/tty.h>
-#include <exec/pgroup.h>
-#include <exec/signal.h>
+#include <exec/unix/pgroup.h>
+#include <exec/unix/signal.h>
 #include <arch/common.h>
 #include <lib/spinlock.h>
 
@@ -99,7 +99,7 @@ void tty_adopt_foreground(process_t* reader) {
         return;
 
     uint32_t current = __atomic_load_n(&foreground_pgrp, __ATOMIC_ACQUIRE);
-    if (current != reader->pgid && !process_group_alive(current))
+    if (current != reader->pgid && !unix_process_group_alive(current))
         __atomic_store_n(&foreground_pgrp, reader->pgid, __ATOMIC_RELEASE);
 }
 
@@ -112,7 +112,7 @@ int tty_set_foreground_pgrp(process_t* caller, int pgid) {
     if (!caller || pgid <= 0)
         return SIGERR_INVAL;
 
-    if (!process_group_in_session((uint32_t)pgid, caller->sid))
+    if (!unix_process_group_in_session((uint32_t)pgid, caller->sid))
         return SIGERR_PERM;
 
     __atomic_store_n(&foreground_pgrp, (uint32_t)pgid, __ATOMIC_RELEASE);
@@ -124,5 +124,5 @@ void tty_signal_foreground(int sig) {
     sig_info_t info = { .code = SI_KERNEL };
 
     if (pgrp)
-        signal_send_pgrp(pgrp, sig, &info);
+        unix_signal_send_pgrp(pgrp, sig, &info);
 }

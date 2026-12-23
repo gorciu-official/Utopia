@@ -1,3 +1,4 @@
+#include <exec/unix/socket.h>
 #include <config.h>
 #include <constants.h>
 
@@ -85,6 +86,13 @@ SYSCALL_DEFINE_LINUX(dup3) {
     return SCRC(fd_dup_into(process, oldfd, newfd, !!(flags & O_CLOEXEC)));
 }
 
+void fd_apply_nonblock(vnode_t* node, bool nonblock) {
+    if (vnode_is_pipe(node))
+        pipe_set_nonblock(node, nonblock);
+    if (vnode_is_unix_socket(node))
+        unix_socket_set_nonblock(unix_socket_from_vnode(node), nonblock);
+}
+
 SYSCALL_DEFINE_LINUX(fcntl) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -130,8 +138,7 @@ SYSCALL_DEFINE_LINUX(fcntl) {
         const int settable = O_NONBLOCK | O_APPEND;
         desc->flags = (desc->flags & ~settable) | ((int)arg & settable);
 
-        if (vnode_is_pipe(desc->vnode))
-            pipe_set_nonblock(desc->vnode, !!((int)arg & O_NONBLOCK));
+        fd_apply_nonblock(desc->vnode, !!((int)arg & O_NONBLOCK));
         return SCRC(0);
     }
 
