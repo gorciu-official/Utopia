@@ -64,6 +64,7 @@ Some checked programs and applications are listed here.
 
 **In active porting:**
 
+- [i3](https://i3wm.org/)
 - [systemd](https://systemd.io/) (yes)
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
