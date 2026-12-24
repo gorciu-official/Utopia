@@ -1,5 +1,7 @@
 #pragma once
 
+#include <constants.h>
+
 #define ELF_MAG0        0x7f
 #define ELF_MAG1        'E'
 #define ELF_MAG2        'L'
@@ -40,11 +42,19 @@
 #define DT_JMPREL       23
 #define DT_GNU_HASH     0x6ffffef5
 
-#define R_X86_64_NONE       0
-#define R_X86_64_64         1
-#define R_X86_64_GLOB_DAT   6
-#define R_X86_64_JUMP_SLOT  7
-#define R_X86_64_RELATIVE   8
+#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+#define R_ARCH_NONE         0
+#define R_ARCH_ABS64        257
+#define R_ARCH_GLOB_DAT     1025
+#define R_ARCH_JUMP_SLOT    1026
+#define R_ARCH_RELATIVE     1027
+#else
+#define R_ARCH_NONE         0
+#define R_ARCH_ABS64        1
+#define R_ARCH_GLOB_DAT     6
+#define R_ARCH_JUMP_SLOT    7
+#define R_ARCH_RELATIVE     8
+#endif
 
 #define ELF64_R_SYM(i)  ((i) >> 32)
 #define ELF64_R_TYPE(i) ((uint32_t)(i))

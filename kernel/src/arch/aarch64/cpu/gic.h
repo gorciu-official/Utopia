@@ -6,6 +6,7 @@
 #define GIC_SPURIOUS_MIN    1020U
 #define GIC_MAX_IRQS        1020U
 #define GIC_UART_IRQ        33U
+#define GIC_VIRTUAL_TIMER_IRQ 27U
 
 void gic_init(void);
 void gic_init_cpu(void);

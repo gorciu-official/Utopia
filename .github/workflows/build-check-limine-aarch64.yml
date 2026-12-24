@@ -27,7 +27,7 @@ jobs:
             xorriso \
             mtools \
             binutils-aarch64-linux-gnu
-          rustup target add aarch64-unknown-none
+          rustup target add aarch64-unknown-none-softfloat
 
       - name: Check AArch64 toolchain
         run: |

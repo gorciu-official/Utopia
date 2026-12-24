@@ -18,12 +18,12 @@ echo "Please review the WHOLE initramfs demo text!"
 
 sleep 5
 
-readonly OUTPUT_DIR="target/kernel.release-binaries"
+readonly OUTPUT_DIR="target/utopia.release-binaries"
 
 compile() {
     local arch="$1"
     local bootloader="$2"
-    local build_dir="target/kernel.${arch}.${bootloader}"
+    local build_dir="target/utopia.${arch}"
     local make_args="BOOTLOADER=${bootloader}" "ARCH=${arch}"
 
     echo
@@ -37,10 +37,10 @@ compile() {
 
     mkdir -p "$OUTPUT_DIR"
 
-    cp "${build_dir}/Utopia.bin" \
+    cp "${build_dir}/utopia.bin" \
         "${OUTPUT_DIR}/utopia-${arch}-${bootloader}.bin"
 
-    cp "${build_dir}/Utopia.iso" \
+    cp "${build_dir}/utopia.iso" \
         "${OUTPUT_DIR}/utopia-demo-${arch}-${bootloader}.iso"
 
     echo "==> ${arch}/${bootloader} build completed successfully"

@@ -27,10 +27,11 @@
 #define PTE_AF            (1ULL << 10)
 #define PTE_NG            (1ULL << 11)
 
-#define PTE_UXN           (1ULL << 53)
-#define PTE_PXN           (1ULL << 54)
+#define PTE_PXN           (1ULL << 53)
+#define PTE_UXN           (1ULL << 54)
 
 #define PTE_ADDR_MASK     0x0000FFFFFFFFF000ULL
+#define TLBI_VA_MASK      0x00000FFFFFFFFFFFULL
 
 static inline uint64_t arm64_phys_to_oa(uint64_t phys) {
     return phys & PTE_ADDR_MASK;
@@ -66,8 +67,8 @@ static uint64_t arm64_build_common_attrs(vm_flags_t flags, bool is_page) {
     bool exec = (flags & VMF_EXEC) != 0;
     if (!exec || is_device) {
         attrs |= PTE_UXN | PTE_PXN;
-    } else if (!user) {
-        attrs |= PTE_UXN;
+    } else {
+        attrs |= user ? PTE_PXN : PTE_UXN;
     }
 
     return attrs;
@@ -153,7 +154,7 @@ bool arch_pte_writable(pte_t pte) {
 }
 
 void arch_tlb_flush_page(uint64_t virt) {
-    uint64_t page_arg = virt >> 12;
+    uint64_t page_arg = (virt >> 12) & TLBI_VA_MASK;
     __asm__ volatile(
         "dsb ishst\n"
         "tlbi vae1is, %0\n"

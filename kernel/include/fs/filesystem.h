@@ -1,6 +1,7 @@
 #pragma once
 
 #include <types.h>
+#include <constants.h>
 #include <fs/vnode.h>
 #include <fs/mount.h>
 #include <fs/path.h>
@@ -14,8 +15,16 @@
 #define O_TRUNC     0x0200
 #define O_APPEND    0x0400
 #define O_NONBLOCK  0x0800
+#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+#define O_DIRECTORY 0x4000
+#else
 #define O_DIRECTORY 0x10000
+#endif
+#if ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+#define O_DIRECT    0x10000
+#else
 #define O_DIRECT    0x4000
+#endif
 #define O_CLOEXEC   0x80000
 
 #define VFS_AT_FDCWD     (-100)

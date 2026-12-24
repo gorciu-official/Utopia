@@ -91,7 +91,7 @@ static bool resolve_rela_symbol(const elf_image_t *image, uint64_t load_bias, co
         value = load_bias + symbol->st_value;
     }
 
-    if (type == R_X86_64_64) value += (uint64_t)addend;
+    if (type == R_ARCH_ABS64) value += (uint64_t)addend;
     *out_value = value;
     return true;
 }
@@ -117,14 +117,14 @@ int elf_apply_rela(const elf_image_t *image, uint64_t *l4_table, uint64_t load_b
         void *target = vm_user_to_kernel(l4_table, target_vaddr);
         if (!target) return -2;
 
-        if (type == R_X86_64_NONE) continue;
+        if (type == R_ARCH_NONE) continue;
 
-        if (type == R_X86_64_RELATIVE) {
+        if (type == R_ARCH_RELATIVE) {
             *(uint64_t *)target = load_bias + (uint64_t)rela->r_addend;
             continue;
         }
 
-        if (type != R_X86_64_64 && type != R_X86_64_GLOB_DAT && type != R_X86_64_JUMP_SLOT) continue;
+        if (type != R_ARCH_ABS64 && type != R_ARCH_GLOB_DAT && type != R_ARCH_JUMP_SLOT) continue;
 
         uint64_t value;
         if (resolve_rela_symbol(image, load_bias, dynamic, external_modules, external_count,

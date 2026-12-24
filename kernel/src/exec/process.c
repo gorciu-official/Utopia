@@ -14,9 +14,6 @@
 #include <fs/procfs.h>
 #include <drivers/framebuffer.h>
 #include <drivers/keyboard.h>
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-#include <arch/x86_64/msr.h>
-#endif
 
 spinlock_t process_lock;
 static process_t* process_list_head = NULL;
@@ -245,12 +242,7 @@ void process_terminate(process_t* proc) {
 
     if (proc->page_table) {
         if (page_table_l4) {
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
             arch_set_page_table_root(kernel_page_table_phys());
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
-            uint64_t satp = (9ULL << 60) | (kernel_page_table_phys() >> 12);
-            __asm__ volatile("csrw satp, %0\nsfence.vma\n" :: "r"(satp) : "memory");
-#endif
         }
         free_page_table(proc->page_table);
         proc->page_table = NULL;
@@ -374,10 +366,12 @@ void thread_apply_clone_opts(thread_t* t, const process_clone_opts_t* opts) {
         t->regs->rsp = opts->child_stack;
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
         t->regs->x[2] = opts->child_stack;
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+        t->regs->sp = opts->child_stack;
 #endif
     }
     if (opts->set_tls) {
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64 || ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
         t->fs_base = opts->tls;
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
         t->regs->x[4] = opts->tls;
@@ -391,10 +385,9 @@ static void publish_tid(process_t* proc, uint64_t addr, uint32_t tid) {
 }
 
 int process_spawn_thread(process_t* proc, thread_t* parent, const struct registers* frame, const process_clone_opts_t* opts) {
-    uint64_t fs_base = parent->fs_base;
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-    fs_base = read_msr(IA32_FS_BASE);
-#endif
+    uint64_t fs_base = ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+        ? parent->fs_base
+        : arch_read_thread_pointer();
     thread_t* t = thread_clone_user(parent, frame, NULL, fs_base);
     if (!t) return -1;
 
@@ -452,6 +445,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     user_sp = frame->rsp;
 #elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     user_sp = frame->x[2];
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    user_sp = frame->sp;
 #endif
     stack->ptr = (void*)user_sp;
 
@@ -480,10 +475,9 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     memcpy(child->cwd, parent->cwd, sizeof(child->cwd));
     unix_signal_state_fork(&child->signals, &parent->signals);
 
-    uint64_t fs_base = parent_thread->fs_base;
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-    fs_base = read_msr(IA32_FS_BASE);
-#endif
+    uint64_t fs_base = ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+        ? parent_thread->fs_base
+        : arch_read_thread_pointer();
     thread_t* t = thread_clone_user(parent_thread, frame, stack, fs_base);
     if (!t) {
         thread_stack_release(stack);
@@ -553,8 +547,8 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
         arch_fpu_init_state(thread->fpu_state);
         arch_fpu_restore(thread->fpu_state);
     }
+    arch_write_thread_pointer(0);
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-    write_msr(IA32_FS_BASE, 0);
 
     memset(frame, 0, sizeof(*frame));
     frame->rip    = prepared->entry;
@@ -570,6 +564,10 @@ void process_replace(process_t* proc, thread_t* thread, struct registers* frame,
     frame->scause  = scause;
     frame->x[2]    = prepared->sp;
     frame->sepc    = prepared->entry - 4;
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    memset(frame, 0, sizeof(*frame));
+    frame->sp      = prepared->sp;
+    frame->elr_el1 = prepared->entry;
 #endif
 }
 

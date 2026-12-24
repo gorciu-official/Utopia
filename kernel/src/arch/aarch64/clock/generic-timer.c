@@ -3,7 +3,11 @@
 #include <arch/aarch64/clock.h>
 #include <lib/screen.h>
 
-#define NS_PER_SEC 1000000000ULL
+#include "../cpu/gic.h"
+
+#define NS_PER_SEC      1000000000ULL
+#define TIMER_HZ        1000
+#define CNTV_CTL_ENABLE 1ULL
 
 static uint64_t timer_frequency = 0;
 static uint64_t timer_boot_value = 0;
@@ -53,14 +57,25 @@ static bool generic_timer_initialize(void) {
     return true;
 }
 
+void generic_timer_rearm(void) {
+    asm volatile("msr cntv_tval_el0, %0" :: "r"(timer_frequency / TIMER_HZ));
+}
+
+static void generic_timer_initialize_cpu(void) {
+    gic_enable_irq(GIC_VIRTUAL_TIMER_IRQ);
+    generic_timer_rearm();
+    asm volatile("msr cntv_ctl_el0, %0\nisb" :: "r"(CNTV_CTL_ENABLE));
+}
+
 static uint64_t generic_timer_get_ns_time(void) {
     return ticks_to_ns(read_counter() - timer_boot_value, timer_frequency);
 }
 
 clock_device_t generic_timer_clock_device = {
     .name = "AArch64 generic timer",
-    .type = CLOCK_SOURCE,
+    .type = CLOCK_SOURCE_EVENT,
     .initialize = generic_timer_initialize,
+    .initialize_cpu = generic_timer_initialize_cpu,
     .is_supported = generic_timer_is_supported,
     .get_ns_time = generic_timer_get_ns_time,
 };

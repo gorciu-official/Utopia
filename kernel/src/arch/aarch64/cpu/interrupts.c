@@ -1,16 +1,20 @@
 #include <types.h>
 #include <lib/screen.h>
 #include <arch/common.h>
+#include <arch/signal.h>
+#include <arch/aarch64/context.h>
+#include <arch/aarch64/clock.h>
+#include <exec/process.h>
+#include <exec/scheduler.h>
+#include <exec/unix/signal.h>
 #include <kernel/panic.h>
 
 #include "gic.h"
+#include "exceptions.h"
 
 #define VECTOR_TYPE_MASK    3
 #define VECTOR_TYPE_SYNC    0
 #define VECTOR_TYPE_IRQ     1
-
-#define ESR_EC_SHIFT        26
-#define ESR_EC_MASK         0x3F
 
 extern void arch_exception_vectors(void);
 extern void arch_uart_handler(void);
@@ -24,16 +28,42 @@ static void irq_register(uint32_t irq, irq_handler_t handler) {
     gic_enable_irq(irq);
 }
 
-static void irq_dispatch(void) {
+static registers_t* reschedule(registers_t* regs) {
+    registers_t* next = scheduler_schedule(regs);
+
+    return next == regs ? regs : arch_place_resume_frame(next);
+}
+
+static registers_t* irq_dispatch(registers_t* regs) {
     uint32_t iar = gic_acknowledge();
     uint32_t irq = iar & GIC_IRQ_MASK;
 
-    if (irq >= GIC_SPURIOUS_MIN) return;
+    if (irq >= GIC_SPURIOUS_MIN) return regs;
+
+    if (irq == GIC_VIRTUAL_TIMER_IRQ) {
+        generic_timer_rearm();
+        gic_end_of_interrupt(iar);
+        return reschedule(regs);
+    }
 
     if (irq_handlers[irq])
         irq_handlers[irq]();
 
     gic_end_of_interrupt(iar);
+    return regs;
+}
+
+static registers_t* sync_dispatch(registers_t* regs) {
+    if (arch_user_mode(regs)) {
+        handle_user_exception(regs);
+        return regs;
+    }
+
+    if (exception_class(regs) == ESR_EC_SVC64)
+        return reschedule(regs);
+
+    panic("Unexpected CPU exception", regs);
+    return regs;
 }
 
 static void load_vector_table(void) {
@@ -60,14 +90,13 @@ void arch_enable_interrupts(void) {
 }
 
 registers_t* arch_interrupt_handler(registers_t* regs, uint64_t vector) {
-    uint64_t type = vector & VECTOR_TYPE_MASK;
-
-    if (type == VECTOR_TYPE_IRQ) {
-        irq_dispatch();
+    switch (vector & VECTOR_TYPE_MASK) {
+    case VECTOR_TYPE_IRQ:
+        return irq_dispatch(regs);
+    case VECTOR_TYPE_SYNC:
+        return sync_dispatch(regs);
+    default:
+        panic("Unexpected CPU exception", regs);
         return regs;
     }
-
-    panic("Unexpected CPU exception", regs);
-
-    return regs;
 }

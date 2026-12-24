@@ -18,7 +18,7 @@ else ifeq ($(ARCH),riscv64)
     KERNEL_RUST_TARGET := riscv64gc-unknown-none-elf
 else ifeq ($(ARCH),aarch64)
     AS := $(CC)
-    KERNEL_RUST_TARGET := aarch64-unknown-none
+    KERNEL_RUST_TARGET := aarch64-unknown-none-softfloat
 endif
 
 ifeq ($(ARCH),x86_64)

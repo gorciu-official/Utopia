@@ -30,7 +30,7 @@ struct pollfd {
     short revents;
 };
 
-#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+#if ARCHITECTURE != ARCHITECTURE_CODE_x86_64
 struct stat {
     uint64_t st_dev;
     uint64_t st_ino;

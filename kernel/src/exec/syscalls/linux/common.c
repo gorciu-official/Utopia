@@ -541,12 +541,8 @@ SYSCALL_DEFINE_LINUX(stub_unimplemented) {
     return SCRC(0);
 }
 
-SYSCALL_DEFINE_LINUX(access) {
-    (void)thread;
+static syscall_result_t check_access(process_t* process, int dirfd, const char* upathname, int mode) {
     if (!process) return SCRC(-EINVAL);
-
-    const char* upathname = (const char*)regs->arg1;
-    int mode = (int)regs->arg2;
 
     char pathname[VFS_PATH_MAX];
     int perr = copy_user_path(process, upathname, pathname);
@@ -555,7 +551,7 @@ SYSCALL_DEFINE_LINUX(access) {
     dprintk("Syscall", "Accessing %s", pathname);
 
     char resolved[VFS_PATH_MAX];
-    int res = process_resolve_at(process, VFS_AT_FDCWD, pathname, resolved);
+    int res = process_resolve_at(process, dirfd, pathname, resolved);
     if (res != 0) {
         return SCRC(res);
     }
@@ -577,6 +573,16 @@ SYSCALL_DEFINE_LINUX(access) {
     if ((mode & X_OK) && !(st_mode & 0111)) return SCRC(-EACCES);
 
     return SCRC(0);
+}
+
+SYSCALL_DEFINE_LINUX(access) {
+    (void)thread;
+    return check_access(process, VFS_AT_FDCWD, (const char*)regs->arg1, (int)regs->arg2);
+}
+
+SYSCALL_DEFINE_LINUX(faccessat) {
+    (void)thread;
+    return check_access(process, (int)regs->arg1, (const char*)regs->arg2, (int)regs->arg3);
 }
 
 SYSCALL_DEFINE_LINUX(newfstatat) {
@@ -1059,7 +1065,8 @@ static void syscall_set_return_val(int64_t val, registers_t* regs) {
 
 SYSCALL_ABI_DEFINE(linux, syscall_linux_table, syscall_linux_to_sregs, syscall_set_return_val, -ENOSYS);
 
-#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+#elif ARCHITECTURE == ARCHITECTURE_CODE_RISCV64 || ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+// the asm-generic numbering, shared by AArch64 and RISC-V
 static const syscall_fn_t syscall_linux_table[] = {
     [17]  = syscall_linux_getcwd,
     [198] = syscall_linux_socket,
@@ -1097,6 +1104,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [78]  = syscall_linux_readlinkat,
     [39]  = syscall_linux_umount2,
     [40]  = syscall_linux_mount,
+    [48]  = syscall_linux_faccessat,
     [49]  = syscall_linux_chdir,
     [50]  = syscall_linux_fchdir,
     [56]  = syscall_linux_openat,
@@ -1165,6 +1173,7 @@ static const syscall_fn_t syscall_linux_table[] = {
     [436] = syscall_linux_close_range
 };
 
+#if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
 static syscall_regs_t syscall_linux_to_sregs(registers_t* regs) {
     return (syscall_regs_t) {
         .syscall_no = regs->x[17], // a7
@@ -1181,6 +1190,19 @@ static syscall_regs_t syscall_linux_to_sregs(registers_t* regs) {
 static void syscall_set_return_val(int64_t val, registers_t* regs) {
     regs->x[10] = (uint64_t)val; // a0
 }
+#else
+static syscall_regs_t syscall_linux_to_sregs(registers_t* regs) {
+    return (syscall_regs_t) {
+        .syscall_no = regs->x[8],
+        .arg1 = regs->x[0], .arg2 = regs->x[1], .arg3 = regs->x[2],
+        .arg4 = regs->x[3], .arg5 = regs->x[4], .arg6 = regs->x[5]
+    };
+}
+
+static void syscall_set_return_val(int64_t val, registers_t* regs) {
+    regs->x[0] = (uint64_t)val;
+}
+#endif
 
 SYSCALL_ABI_DEFINE(linux, syscall_linux_table, syscall_linux_to_sregs, syscall_set_return_val, -ENOSYS);
 

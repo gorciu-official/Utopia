@@ -127,6 +127,18 @@ static inline void arch_set_page_table_root(uint64_t val) {
         "sfence.vma\n"
         :: "r"(satp) : "memory"
     );
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    __asm__ volatile(
+        "dsb ishst\n"
+        "msr ttbr0_el1, %0\n"
+        "isb\n"
+        "tlbi vmalle1\n"
+        "dsb nsh\n"
+        "ic iallu\n"
+        "dsb nsh\n"
+        "isb\n"
+        :: "r"(val) : "memory"
+    );
 #endif
 }
 
@@ -137,7 +149,38 @@ static inline void arch_set_page_table_root(uint64_t val) {
 // TODO: this is a bad idea but I don't have any better
 #define arch_invi(int_no) \
     __asm__ volatile("wfi" ::: "memory")
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+#define arch_invi(int_no) \
+    __asm__ volatile("svc #0" ::: "memory")
 #endif
+
+// --- userspace thread pointer
+
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+#include <arch/x86_64/msr.h>
+#endif
+
+static inline uint64_t arch_read_thread_pointer(void) {
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+    return read_msr(IA32_FS_BASE);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    uint64_t value;
+    __asm__ volatile("mrs %0, tpidr_el0" : "=r"(value));
+    return value;
+#else
+    return 0;
+#endif
+}
+
+static inline void arch_write_thread_pointer(uint64_t value) {
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+    write_msr(IA32_FS_BASE, value);
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    __asm__ volatile("msr tpidr_el0, %0" :: "r"(value));
+#else
+    (void)value;
+#endif
+}
 
 static inline uint64_t arch_save_interrupts(void) {
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64

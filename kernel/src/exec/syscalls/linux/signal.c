@@ -13,7 +13,7 @@
 typedef struct {
     uint64_t handler;
     uint64_t flags;
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+#if ARCHITECTURE != ARCHITECTURE_CODE_RISCV64
     uint64_t restorer;
 #endif
     uint64_t mask;
@@ -98,7 +98,7 @@ SYSCALL_DEFINE_LINUX(tgkill) {
 
 static sig_action_t action_from_user(const linux_sigaction_t* in) {
     sig_action_t out = { .handler = in->handler, .flags = in->flags, .mask = in->mask };
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+#if ARCHITECTURE != ARCHITECTURE_CODE_RISCV64
     out.restorer = in->restorer;
 #endif
     return out;
@@ -106,7 +106,7 @@ static sig_action_t action_from_user(const linux_sigaction_t* in) {
 
 static linux_sigaction_t action_to_user(const sig_action_t* in) {
     linux_sigaction_t out = { .handler = in->handler, .flags = in->flags, .mask = in->mask };
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
+#if ARCHITECTURE != ARCHITECTURE_CODE_RISCV64
     out.restorer = in->restorer;
 #endif
     return out;
