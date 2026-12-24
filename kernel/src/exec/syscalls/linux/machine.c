@@ -23,7 +23,7 @@ SYSCALL_DEFINE_LINUX(uname) {
     strcpy(k.sysname, "Utopia");
     strcpy(k.nodename, linux_hostname);
     strcpy(k.release, UTOPIA_VERSION);
-    strcpy(k.version, "(no build information)");
+    strcpy(k.version, "commit " UTOPIA_COMMIT);
 #if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
     strcpy(k.machine, "riscv64");
 #elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
