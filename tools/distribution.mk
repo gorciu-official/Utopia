@@ -106,3 +106,6 @@ iso: kernel $(LIMINE_DIR)/limine
 		$(ISO_DIR) \
 		-o $(ISO_FILE)
 endif
+
+clean:
+	rm -rf $(TARGET_DIR)

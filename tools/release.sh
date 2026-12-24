@@ -50,6 +50,7 @@ make defconfig
 
 compile x86_64 limine
 compile riscv64 limine
+compile aarch64 limine
 
 echo
 echo "==> All builds completed successfully"
