@@ -6,9 +6,9 @@ echo "This is the current version of the kernel defined in header files. Please 
 
 echo
 
-grep -ir "#define UTOPIA_VERSION" include/constants.h | head -n 3 
-grep -ir "#define UTOPIA_SUBVERSION" include/constants.h | head -n 1
-grep -ir "#define UTOPIA_BETA_STATE" include/constants.h | head -n 1
+grep -ir "#define UTOPIA_VERSION"    kernel/include/constants.h | head -n 3 
+grep -ir "#define UTOPIA_SUBVERSION" kernel/include/constants.h | head -n 1
+grep -ir "#define UTOPIA_BETA_STATE" kernel/include/constants.h | head -n 1
 
 echo
 
