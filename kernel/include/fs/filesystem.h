@@ -40,4 +40,4 @@ int vfs_readlink(const char *path, char *buffer, uint64_t size, uint64_t *length
 extern filesystem_driver_t ramfs_driver;
 extern filesystem_driver_t tarfs_driver;
 
-void tarfs_set_image(const void* data, uint64_t size);
+void tarfs_set_image(const uint8_t* data, uint64_t size);

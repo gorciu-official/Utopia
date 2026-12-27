@@ -345,9 +345,14 @@ void free(void* ptr) {
     arch_restore_interrupts(flags);
 }
 
-void* page_alloc(uint64_t pages) {
-    size_t alignment = 4096;
-    size_t size = 4096 * pages;
+void* malloc_aligned(uint64_t alignment, uint64_t size) {
+    if (!pmm_initialized)
+        BUG("Too early use of malloc_aligned()");
+
+    if (size == 0) return NULL;
+    if (alignment < 8) alignment = 8;
+
+    size = (size + 7) & ~7;
 
     uint64_t flags = arch_save_interrupts();
     spinlock_acquire(&spin);
@@ -405,4 +410,8 @@ void* page_alloc(uint64_t pages) {
     spinlock_release(&spin);
     arch_restore_interrupts(flags);
     return result;
+}
+
+void* page_alloc(uint64_t pages) {
+    return malloc_aligned(4096, 4096 * pages);
 }

@@ -112,7 +112,7 @@ void kmain(common_boot_structure_t* cbs) {
     sysfs_init();
     procfs_init(cbs->cmdline);
     if (cbs->modules.initramfs_addr != NULL) {
-        tarfs_set_image(cbs->modules.initramfs_addr, cbs->modules.initramfs_size);
+        tarfs_set_image((const uint8_t*)cbs->modules.initramfs_addr, cbs->modules.initramfs_size);
         vfs_mount("tarfs", 0, "/", 0);
     } else {
         vfs_mount("ramfs", 0, "/", 0);
