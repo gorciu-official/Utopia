@@ -30,7 +30,7 @@ typedef struct {
     uint64_t size;
 } TarfsImage;
 
-TarfsImage tarfs_image = {NULL, 0};
+const TarfsImage* tarfs_image = NULL;
 
 static uint64_t tarfs_oct2u64(const char* s, int len) {
     uint64_t v = 0;
@@ -302,12 +302,13 @@ static void tarfs_add_entry(tarfs_node_t* root, tarfs_node_t* parent, const char
 }
 
 static void tarfs_parse_archive(tarfs_node_t* root) {
-    if (!tarfs_image.data || tarfs_image.size < 512) return;
+    const TarfsImage* img = __atomic_load_n(&tarfs_image, __ATOMIC_ACQUIRE);
+    if (!img || !img->data || img->size < 512) return;
 
     uint64_t offset = 0;
 
-    while (offset + 512 <= tarfs_image.size) {
-        const tar_header_t* hdr = (const tar_header_t*)(tarfs_image.data + offset);
+    while (offset + 512 <= img->size) {
+        const tar_header_t* hdr = (const tar_header_t*)(img->data + offset);
         if (tarfs_block_is_zero((const uint8_t*)hdr)) break;
 
         uint64_t size = tarfs_oct2u64(hdr->size, 12);
@@ -315,7 +316,7 @@ static void tarfs_parse_archive(tarfs_node_t* root) {
         offset += 512;
 
         if (t == '1' || t == '2') size = 0;
-        if (offset + size > tarfs_image.size) break;
+        if (offset + size > img->size) break;
 
         if (t == 0 || t == '0' || t == '1' || t == '2' || t == '5') {
             char raw[256];
@@ -328,7 +329,7 @@ static void tarfs_parse_archive(tarfs_node_t* root) {
             if (plen > split) {
                 tarfs_node_t* parent = tarfs_resolve_dir_path(root, p, split > 0 ? split - 1 : 0);
                 if (parent && !tarfs_find_child(parent, p + split, plen - split))
-                    tarfs_add_entry(root, parent, p + split, plen - split, hdr, tarfs_image.data + offset, size);
+                    tarfs_add_entry(root, parent, p + split, plen - split, hdr, img->data + offset, size);
             }
         }
 

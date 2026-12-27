@@ -10,7 +10,7 @@ rustflags = [
     "-C", "panic=abort"
 ]
 
-[target.aarch64-unknown-elf]
+[target.aarch64-unknown-none-softfloat]
 rustflags = [
     "-C", "no-redzone=yes",
     "-C", "panic=abort"
