@@ -2,7 +2,7 @@ use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
 use core::ptr;
 
-use crate::kernel::ffi::{free, malloc};
+use crate::kernel::ffi::{free, malloc, malloc_aligned};
 
 struct KernelAllocator;
 
@@ -12,7 +12,8 @@ unsafe impl GlobalAlloc for KernelAllocator {
             return layout.align() as *mut u8;
         }
 
-        let ptr = unsafe { malloc(layout.size()) as *mut u8 };
+        let ptr =
+            unsafe { malloc_aligned(layout.align() as u64, layout.size() as u64).cast::<u8>() };
 
         if ptr.is_null() {
             return ptr::null_mut();
@@ -21,17 +22,17 @@ unsafe impl GlobalAlloc for KernelAllocator {
         ptr
     }
 
-    unsafe fn dealloc(&self, ptr: *mut u8, _layout: Layout) {
-        if !ptr.is_null() {
-            unsafe {
-                free(ptr as *mut c_void);
-            }
+    unsafe fn dealloc(&self, ptr: *mut u8, layout: Layout) {
+        if layout.size() == 0 || ptr.is_null() {
+            return;
         }
+
+        unsafe { free(ptr.cast::<c_void>()) };
     }
 }
 
 #[alloc_error_handler]
-fn alloc_error(_layout: Layout) -> ! {
+fn alloc_error(layout: Layout) -> ! {
     panic!(
         "Failed to allocate an required amount of memory; try to increase the system RAM available",
     );

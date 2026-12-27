@@ -22,12 +22,13 @@ pub struct KeyboardKeyPress {
     pub char: c_char,
 }
 
+#[allow(dead_code)]
 unsafe extern "C" {
-    #[allow(dead_code)] // remove later
     pub fn phys_to_virt(phys: usize) -> usize;
     pub fn map_device_range(phys_start: u64, size: u64) -> *mut c_void;
     pub fn malloc(size: usize) -> *mut c_void;
     pub fn free(ptr: *mut c_void) -> ();
+    pub fn malloc_aligned(alignment: u64, size: u64) -> *mut c_void;
     pub fn panic(msg: *const c_char, int_frame: *const c_void) -> i32;
     pub fn keyboard_handle_keypress(keypress: KeyboardKeyPress) -> i32;
     pub fn printk(message_type: KernelMessageType, module: *const c_char, fmt: *const c_char, ...);
