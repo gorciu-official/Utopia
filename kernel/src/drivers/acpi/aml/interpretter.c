@@ -35,7 +35,7 @@ static bool acpi_aml_load(void) {
         return false;
     }
 
-    printk(KMT_LOG, "ACPI", "AML namespace has %u nodes", (unsigned)aml_ns_count(root));
+    printk(KMT_DEBUG, "ACPI", "AML: Namespace has %u nodes", (unsigned)aml_ns_count(root));
     namespace_root = root;
 
     return true;
@@ -45,14 +45,14 @@ static void acpi_aml_interpreter(void* arg) {
     (void)arg;
 
     printk(
-        KMT_LOG, "ACPI", "AML: Parsing AML at %p (size: %u)",
+        KMT_DEBUG, "ACPI", "AML: Parsing AML at %p (size: %u)",
         parser.base, parser.size
     );
 
     if (!acpi_aml_load())
-        printk(KMT_ERROR, "ACPI", "AML parse aborted.");
+        printk(KMT_ERROR, "ACPI", "AML: Parse aborted.");
     else
-        printk(KMT_LOG, "ACPI", "AML parse done.");
+        printk(KMT_DEBUG, "ACPI", "AML: Parse done.");
 
     thread_exit();
 }

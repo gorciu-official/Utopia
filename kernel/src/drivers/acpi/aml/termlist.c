@@ -14,7 +14,7 @@
 #include "termlist.h"
 
 bool aml_report_malformed(const aml_parser_t* parser) {
-    printk(KMT_ERROR, "ACPI", "Malformed AML near %p", (uint64_t)parser->position);
+    printk(KMT_ERROR, "ACPI", "AML: Malformed AML near %p", (uint64_t)parser->position);
 
     return false;
 }
@@ -293,7 +293,7 @@ static bool aml_parse_ext_op(
 
     default:
         printk(
-            KMT_ERROR, "ACPI", "Unhandled AML ext opcode 0x5B 0x%x at 0x%x",
+            KMT_ERROR, "ACPI", "AML: Unhandled AML ext opcode 0x5B 0x%x at 0x%x",
             (unsigned)ext, (unsigned)op_pos
         );
 
@@ -331,7 +331,7 @@ static bool aml_parse_term(
 
     default:
         printk(
-            KMT_ERROR, "ACPI", "Unhandled AML opcode 0x%x at 0x%x",
+            KMT_ERROR, "ACPI", "AML: Unhandled AML opcode 0x%x at 0x%x",
             (unsigned)op, (unsigned)op_pos
         );
 
