@@ -9,3 +9,13 @@ rustflags = [
     "-C", "no-redzone=yes",
     "-C", "panic=abort"
 ]
+
+[target.aarch64-unknown-elf]
+rustflags = [
+    "-C", "no-redzone=yes",
+    "-C", "panic=abort"
+]
+
+[unstable]
+build-std = ["core", "alloc", "compiler_builtins"]
+build-std-features = ["compiler-builtins-mem"]

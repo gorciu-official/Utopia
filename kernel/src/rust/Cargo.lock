@@ -91,8 +91,8 @@ name = "rust_for_utopia"
 version = "0.1.0"
 dependencies = [
  "riscv",
- "structured-zstd",
  "x86_64",
+ "zstd-rs",
 ]
 
 [[package]]
@@ -100,12 +100,6 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
-
-[[package]]
-name = "structured-zstd"
-version = "0.4.4"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "5541de742174ab5d5309a27acc720e231c4194ebb4a83e3671aaeb8736caad06"
 
 [[package]]
 name = "syn"
@@ -142,3 +136,9 @@ dependencies = [
  "rustversion",
  "volatile",
 ]
+
+[[package]]
+name = "zstd-rs"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "41514ccc30389f95bb9e6ab6d5634f17121c7b4fead6722a5fceec1c7891d78f"
