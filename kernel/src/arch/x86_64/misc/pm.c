@@ -7,9 +7,7 @@ struct __attribute__((packed)) idtr {
     uint64_t base;
 };
 
-void arch_pm_do_reboot(void) {
-    // this basically makes a triple fault guys
-
+static void triple_fault(void) {
     struct idtr idtr = {
         .limit = 0,
         .base = 0
@@ -21,6 +19,11 @@ void arch_pm_do_reboot(void) {
         :
         : "m"(idtr)
     );
+}
+
+void arch_pm_do_reboot(void) {
+    acpi_reboot();
+    triple_fault();
 
     panic("Unsuccessfull system reboot", NULL);
 }

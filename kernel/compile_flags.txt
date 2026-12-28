@@ -1,2 +1,3 @@
 -Iinclude
 -I./deps/uacpi/include/
+-DUACPI_OVERRIDE_TYPES
