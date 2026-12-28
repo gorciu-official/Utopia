@@ -3,8 +3,6 @@
 #include <drivers/arch-specific/acpi.h>
 #include <uacpi/kernel_api.h>
 
-#include "work.h"
-
 #define PIC_IRQ_COUNT 16
 
 typedef struct {
@@ -28,7 +26,7 @@ void acpi_irq_dispatch(uint32_t irq) {
 
 void acpi_wait_for_irqs(void) {
     while (__atomic_load_n(&irqs_in_flight, __ATOMIC_ACQUIRE))
-        __builtin_ia32_pause();
+        arch_cpu_relax();
 }
 
 uacpi_status uacpi_kernel_install_interrupt_handler(

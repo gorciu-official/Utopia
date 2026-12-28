@@ -102,6 +102,14 @@ static inline int current_processor_id() {
 
 // --- random
 
+static inline void arch_cpu_relax(void) {
+#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64 || ARCHITECTURE == ARCHITECTURE_CODE_RISCV64
+    __asm__ volatile("pause" ::: "memory");
+#elif ARCHITECTURE == ARCHITECTURE_CODE_AARCH64
+    __asm__ volatile("yield" ::: "memory");
+#endif
+}
+
 static inline void arch_wfi() {
 #if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
     __asm__ volatile("hlt" ::: "memory");

@@ -21,6 +21,8 @@ ifeq ($(ARCH),x86_64)
     UACPI_DIR        := $(KERNEL_DIR)/deps/uacpi
     UACPI_SOURCES    := $(wildcard $(UACPI_DIR)/source/*.c)
     UACPI_OBJECTS    := $(patsubst $(UACPI_DIR)/%.c,$(KERNEL_OBJ_DIR)/uacpi/%.o,$(UACPI_SOURCES))
+else
+    KERNEL_C_SOURCES := $(filter-out $(KERNEL_SRC_DIR)/drivers/acpi/%,$(KERNEL_C_SOURCES))
 endif
 
 # --- toolchain
