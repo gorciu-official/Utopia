@@ -72,6 +72,14 @@ Some checked programs and applications are listed here.
 
 ## More screenshots
 
+**i3:**
+
+<div align="center">
+
+![i3](https://github.com/user-attachments/assets/f0ab267b-f9a4-48be-8aaf-0881c6e76bb8)
+
+</div>
+
 **DOOM (yay):**
 
 <div align="center">
