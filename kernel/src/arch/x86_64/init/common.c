@@ -93,7 +93,7 @@ void arch_ap_init() {
 }
 
 void arch_late_init() {
-    acpi_init_aml();
+    acpi_init_namespace();
 }
 
 void arch_general_init() {

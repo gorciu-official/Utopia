@@ -7,6 +7,8 @@
 #define PIC1_DATA 0x21
 #define PIC2_CMD 0xA0
 #define PIC2_DATA 0xA1
+#define PIC1_ELCR 0x4D0
+#define PIC2_ELCR 0x4D1
 
 static inline void io_wait(void) {
     // TODO: figure a better way to do it
@@ -45,6 +47,21 @@ void arch_x86_64_pic_remap(int offset1, int offset2) {
     arch_outb(PIC1_DATA, arch_inb(PIC1_DATA) & ~(1 << 0));
     arch_outb(PIC1_DATA, arch_inb(PIC1_DATA) & ~(1 << 1));
     arch_outb(PIC1_DATA, arch_inb(PIC1_DATA) & ~(1 << 4));
+}
+
+void arch_x86_64_pic_set_level_triggered(uint32_t irq) {
+    uint16_t port = irq < 8 ? PIC1_ELCR : PIC2_ELCR;
+
+    arch_outb(port, arch_inb(port) | (1 << (irq % 8)));
+}
+
+void arch_x86_64_pic_unmask(uint32_t irq) {
+    if (irq >= 8) {
+        arch_outb(PIC2_DATA, arch_inb(PIC2_DATA) & ~(1 << (irq - 8)));
+        irq = 2;
+    }
+
+    arch_outb(PIC1_DATA, arch_inb(PIC1_DATA) & ~(1 << irq));
 }
 
 void pic_send_eoi(uint32_t vector) {

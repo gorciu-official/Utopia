@@ -9,6 +9,7 @@ So, before building, make sure you have these:
 - a Rust environment
 - GNU make (or any other program that reads Makefiles with GNU extensions)
 - Zstd (for compressing initramfs during building)
+- Git
 
 If you want to test on an emulated machine make sure you have a good CPU (good cpu = smth better than core 
 2 quad q9300) and QEMU installed.

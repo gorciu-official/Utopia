@@ -75,6 +75,7 @@ endif
 
 ifeq ($(ARCH),x86_64)
     KERNEL_CFLAGS += -m64 -mcmodel=kernel -mno-mmx -mno-sse -mno-sse2 -mno-red-zone -DARCHITECTURE=1
+    KERNEL_CFLAGS += -I$(KERNEL_DIR)/deps/uacpi/include -DUACPI_OVERRIDE_TYPES -DUACPI_END_OF_LOG_MSG='""'
     KERNEL_ASFLAGS += -f elf64
     KERNEL_LDFLAGS += -m elf_x86_64
 endif

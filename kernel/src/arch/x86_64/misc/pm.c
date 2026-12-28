@@ -1,5 +1,6 @@
 #include <types.h>
 #include <kernel/panic.h>
+#include <drivers/arch-specific/acpi.h>
 
 struct __attribute__((packed)) idtr {
     uint16_t limit;
@@ -22,4 +23,8 @@ void arch_pm_do_reboot(void) {
     );
 
     panic("Unsuccessfull system reboot", NULL);
+}
+
+int arch_pm_do_shutdown(void) {
+    return acpi_power_off();
 }

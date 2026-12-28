@@ -8,7 +8,7 @@ ifeq ($(ARCH),aarch64)
     QEMU := qemu-system-aarch64
 endif
 
-QEMU_RAM ?= 4G
+QEMU_RAM ?= 8G
 
 QEMU_FLAGS := -serial stdio -m $(QEMU_RAM)
 

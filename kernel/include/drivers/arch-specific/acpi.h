@@ -3,13 +3,10 @@
 #include <types.h>
 #include <constants.h>
 
-#if ARCHITECTURE == ARCHITECTURE_CODE_x86_64
-
-extern void acpi_init();
+extern void acpi_init(void);
+extern void acpi_init_namespace(void);
 extern int acpi_get_cpus(uint8_t* apic_ids, int max_cpus);
-extern void* acpi_get_aml(size_t* length);
-extern void acpi_init_aml(void);
-
-#else
-#error This file should not be included outside x86_64 specific code
-#endif
+extern void acpi_irq_dispatch(uint32_t irq);
+extern bool acpi_start_worker(void);
+extern void acpi_init_power_off(void);
+extern int acpi_power_off(void);

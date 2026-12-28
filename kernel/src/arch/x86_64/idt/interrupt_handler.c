@@ -1,3 +1,4 @@
+#include <drivers/arch-specific/acpi.h>
 #include <drivers/arch-specific/ps2.h>
 #include <arch/x86_64/common.h>
 #include <arch/x86_64/registers.h>
@@ -67,10 +68,10 @@ registers_t* isr_handler(registers_t* regs) {
 
     // --- end of interrupt
     if (regs->int_no == 39 && !(pic_read_isr() & (1 << 7))) {
-        return regs; // spurious IRQ7: no EOI
+        return regs;
     }
     if (regs->int_no == 47 && !(pic_read_isr() & (1 << 15))) {
-        arch_outb(0x20, 0x20); // spurious IRQ15: EOI master only
+        arch_outb(0x20, 0x20);
         return regs;
     }
 
@@ -95,6 +96,8 @@ registers_t* isr_handler(registers_t* regs) {
         regs = lapic_timer_handler(regs);
     } else if (regs->int_no == 0x41) {
         regs = scheduler_schedule(regs); // thread put itself to sleep, switch away
+    } else if (regs->int_no >= 32 && regs->int_no < 48) {
+        acpi_irq_dispatch(regs->int_no - 32);
     }
 
     return regs;

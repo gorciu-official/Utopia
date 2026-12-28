@@ -25,6 +25,8 @@ extern void arch_x86_64_enable_simd_extensions(void);
 extern void arch_x86_64_init_syscall();
 extern void arch_x86_64_idt_init();
 extern void arch_x86_64_pic_remap(int offset1, int offset2);
+extern void arch_x86_64_pic_set_level_triggered(uint32_t irq);
+extern void arch_x86_64_pic_unmask(uint32_t irq);
 
 static inline unsigned long arch_x86_64_read_cr4(void) {
     unsigned long val;

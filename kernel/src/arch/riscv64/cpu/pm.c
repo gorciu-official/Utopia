@@ -13,7 +13,7 @@ void arch_pm_do_reboot() {
     panic("Unsuccessful system reboot attempt", NULL);
 }
 
-void arch_pm_do_shutdown() {
+int arch_pm_do_shutdown(void) {
     sbicall(
         SBI_EXT_SRST,
         SBI_EXT_SRST_RESET,
@@ -22,4 +22,5 @@ void arch_pm_do_shutdown() {
     );
 
     panic("Unsuccessful system shutdown attempt", NULL);
+    return -1;
 }

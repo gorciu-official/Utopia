@@ -44,6 +44,10 @@ void arch_fpu_save(void* state);
 void arch_fpu_restore(const void* state);
 bool arch_fpu_state_valid(const void* state);
 
+// f) power management
+extern void arch_pm_do_reboot(void);
+extern int arch_pm_do_shutdown(void);
+
 // --- architecture specific implementation of inline functions
 
 #if ARCHITECTURE == ARCHITECTURE_CODE_RISCV64

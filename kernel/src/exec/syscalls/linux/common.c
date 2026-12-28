@@ -790,16 +790,21 @@ SYSCALL_DEFINE_LINUX(setsid) {
     return SCRC(unix_process_session_create(process));
 }
 
+#define LINUX_REBOOT_CMD_RESTART   0x01234567
+#define LINUX_REBOOT_CMD_POWER_OFF 0x4321FEDC
+
 SYSCALL_DEFINE_LINUX(reboot) {
     (void)process; (void)thread;
 
-    if (regs->arg3 != 0x01234567)
+    switch ((uint32_t)regs->arg3) {
+    case LINUX_REBOOT_CMD_RESTART:
+        arch_pm_do_reboot();
+        return SCRC(0);
+    case LINUX_REBOOT_CMD_POWER_OFF:
+        return SCRC(arch_pm_do_shutdown() == 0 ? 0 : -ENOSYS);
+    default:
         return SCRC(-EINVAL);
-
-    extern void arch_pm_do_reboot();
-    arch_pm_do_reboot();
-
-    return SCRC(0);
+    }
 }
 
 SYSCALL_DEFINE_LINUX(ppoll) {

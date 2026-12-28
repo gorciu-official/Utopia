@@ -9,3 +9,6 @@ kernel/src/rust/flags.txt
 
 # target dir 
 **/target
+
+# fetched dependencies
+kernel/deps
