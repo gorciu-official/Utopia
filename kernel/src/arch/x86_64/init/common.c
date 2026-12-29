@@ -98,8 +98,6 @@ void arch_late_init() {
 
 void arch_general_init() {
     acpi_init();
-#ifdef CONFIG_PCI
     pci_log();
-#endif
     hypervisor_detect();
 }
