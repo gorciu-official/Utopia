@@ -79,6 +79,7 @@ typedef struct vnode {
 
     uint32_t mode;
     bool mode_set;
+    bool write_combining;
 
     struct filesystem_mount *mount;
     void *fs_private;

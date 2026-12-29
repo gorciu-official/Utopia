@@ -9,7 +9,8 @@ typedef enum {
     VMF_EXEC   = 1 << 2,
     VMF_GLOBAL = 1 << 3,
     VMF_DEVICE = 1 << 4,
-    VMF_MMIO   = 1 << 5
+    VMF_MMIO   = 1 << 5,
+    VMF_WRITE_COMBINING = 1 << 6
 } vm_flags_t;
 
 typedef uint64_t pte_t;

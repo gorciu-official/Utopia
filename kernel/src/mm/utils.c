@@ -1,4 +1,17 @@
 #include <types.h>
+#include <constants.h>
+
+int memcmp(const void* a, const void* b, size_t n) {
+    const uint8_t* x = a;
+    const uint8_t* y = b;
+
+    for (size_t i = 0; i < n; i++)
+        if (x[i] != y[i]) return x[i] - y[i];
+
+    return 0;
+}
+
+#if ARCHITECTURE != ARCHITECTURE_CODE_x86_64
 
 void* memcpy(void* dest, const void* src, size_t n) {
     // microoptimalizations for arm and riscv ;)
@@ -22,16 +35,6 @@ void* memcpy(void* dest, const void* src, size_t n) {
         d[i] = s[i];
     }
     return dest;
-}
-
-int memcmp(const void* a, const void* b, size_t n) {
-    const uint8_t* x = a;
-    const uint8_t* y = b;
-
-    for (size_t i = 0; i < n; i++)
-        if (x[i] != y[i]) return x[i] - y[i];
-
-    return 0;
 }
 
 void* memset(void* dest, int val, size_t n) {
@@ -77,3 +80,5 @@ void* memmove(void *dst, const void *src, size_t n) {
 
     return dst;
 }
+
+#endif

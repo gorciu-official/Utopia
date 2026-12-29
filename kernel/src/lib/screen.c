@@ -375,14 +375,18 @@ void locked_printf(const char* fmt, ...) {
     spinlock_acquire(&fb_spinlock);
     va_list args;
     va_start(args, fmt);
+    framebuffer_begin_batch();
     vprintf(fmt, args);
+    framebuffer_end_batch();
     va_end(args);
     spinlock_release(&fb_spinlock);
 }
 
 void user_print(char* fmt, uint64_t size) {
     spinlock_acquire(&fb_spinlock);
+    framebuffer_begin_batch();
     print_string_internal_limit(fmt, size);
+    framebuffer_end_batch();
     spinlock_release(&fb_spinlock);
 }
 
@@ -455,6 +459,8 @@ void printk(const kernel_message_type_t type, const char* module, const char *fm
         type == KMT_EXTRA_DEBUG ? "\x1b[90m"     "xdbg    " :
                                   "\x1b[97m"     "unknown ";
 
+    framebuffer_begin_batch();
+
     printf(
         // time part
         "\x1b[37m[%s]\x1b[90m "
@@ -473,6 +479,7 @@ void printk(const kernel_message_type_t type, const char* module, const char *fm
     va_end(args);
 
     framebuffer_putchar('\n', current_fg, current_bg);
+    framebuffer_end_batch();
 
     spinlock_release(&fb_spinlock);
 

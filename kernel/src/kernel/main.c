@@ -188,8 +188,10 @@ __attribute__((used)) void ap_main() {
 
     scheduler_ap_init();
 
-    for (;;)
+    for (;;) {
         scheduler_reap();
+        arch_wfi();
+    }
 }
 
 #endif

@@ -219,6 +219,9 @@ static syscall_result_t do_mmap(syscall_regs_t* regs, process_t* process, thread
 
     vm_flags_t pflags = mm_prot_to_flags(prot);
 
+    if (device_map && node->write_combining)
+        pflags |= VMF_WRITE_COMBINING;
+
     if (flags & MAP_FIXED) {
         err = mm_unmap_range(process, target, pages);
         if (err) return SCRC(err);

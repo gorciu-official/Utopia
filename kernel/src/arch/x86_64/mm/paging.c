@@ -1,19 +1,28 @@
 #include <arch/memory.h>
 
-#define PAGE_PRESENT       (1ULL << 0)
-#define PAGE_RW            (1ULL << 1)
-#define PAGE_USER          (1ULL << 2)
-#define PAGE_PWT           (1ULL << 3)
-#define PAGE_PCD           (1ULL << 4)
-#define PAGE_UNCACHED      (PAGE_PWT | PAGE_PCD)
-#define PAGE_HUGE          (1ULL << 7)
-#define PAGE_SW_DEVICE     (1ULL << 9)
-#define PAGE_NX            (1ULL << 63)
-#define PAGE_GLOBAL        0x100
-#define PAGE_PHYS_MASK     0x000FFFFFFFFFF000ULL
+#define PAGE_PRESENT         (1ULL << 0)
+#define PAGE_RW              (1ULL << 1)
+#define PAGE_USER            (1ULL << 2)
+#define PAGE_PWT             (1ULL << 3)
+#define PAGE_PCD             (1ULL << 4)
+#define PAGE_UNCACHED        (PAGE_PWT | PAGE_PCD)
+#define PAGE_HUGE            (1ULL << 7)
+#define PAGE_PAT_4K          (1ULL << 7)
+#define PAGE_WRITE_COMBINING (PAGE_PWT | PAGE_PAT_4K)
+#define PAGE_SW_DEVICE       (1ULL << 9)
+#define PAGE_NX              (1ULL << 63)
+#define PAGE_GLOBAL          0x100
+#define PAGE_PHYS_MASK       0x000FFFFFFFFFF000ULL
 
 pte_t arch_pte_table(uint64_t child_phys) {
     return (child_phys & PAGE_PHYS_MASK) | PAGE_PRESENT | PAGE_RW | PAGE_USER;
+}
+
+static pte_t arch_pte_device_cache_bits(vm_flags_t flags, bool huge) {
+    if ((flags & VMF_WRITE_COMBINING) && !huge)
+        return PAGE_WRITE_COMBINING;
+
+    return PAGE_UNCACHED;
 }
 
 pte_t arch_pte_leaf(uint64_t phys, vm_flags_t flags, bool huge) {
@@ -22,7 +31,7 @@ pte_t arch_pte_leaf(uint64_t phys, vm_flags_t flags, bool huge) {
     if (flags & VMF_USER)    pte |= PAGE_USER;
     if (!(flags & VMF_EXEC)) pte |= PAGE_NX;
     if (flags & VMF_GLOBAL)  pte |= PAGE_GLOBAL;
-    if (flags & VMF_DEVICE)  pte |= PAGE_SW_DEVICE | PAGE_UNCACHED;
+    if (flags & VMF_DEVICE)  pte |= PAGE_SW_DEVICE | arch_pte_device_cache_bits(flags, huge);
     if (huge)                pte |= PAGE_HUGE;
     return pte;
 }

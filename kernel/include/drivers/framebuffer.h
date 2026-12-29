@@ -18,6 +18,8 @@ typedef struct {
 extern void      framebuffer_flush(uint32_t x, uint32_t y, uint32_t width, uint32_t height);
 extern void      framebuffer_putchar(char c, uint32_t fg, uint32_t bg);
 extern void      framebuffer_delchar(void);
+extern void      framebuffer_begin_batch(void);
+extern void      framebuffer_end_batch(void);
 extern void      framebuffer_putpixel(uint32_t x, uint32_t y, uint32_t color);
 extern void      framebuffer_printstr(char* str, uint32_t fg, uint32_t bg);
 extern uint32_t* framebuffer_get_addr();

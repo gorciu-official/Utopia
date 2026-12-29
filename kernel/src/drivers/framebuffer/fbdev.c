@@ -216,7 +216,11 @@ static const vnode_ops_t fbdev_ops = {
     .mmap  = fbdev_mmap,
 };
 
-static vnode_t fbdev_node = { .ops = &fbdev_ops, .type = VNODE_TYPE_CHR };
+static vnode_t fbdev_node = {
+    .ops = &fbdev_ops,
+    .type = VNODE_TYPE_CHR,
+    .write_combining = true,
+};
 
 void fbdev_register(void) {
     uint8_t bpp = framebuffer_get_bpp();

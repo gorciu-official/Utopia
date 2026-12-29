@@ -21,6 +21,7 @@ static inline void __cpuid_count(unsigned int level, unsigned int count,
 extern void arch_x86_64_boot_all_aps(uint8_t* core_apic_ids, int count);
 extern void arch_x86_64_gdt_init();
 extern void arch_x86_64_enable_protections(void);
+extern void arch_x86_64_setup_pat(void);
 extern void arch_x86_64_enable_simd_extensions(void);
 extern void arch_x86_64_init_syscall();
 extern void arch_x86_64_idt_init();

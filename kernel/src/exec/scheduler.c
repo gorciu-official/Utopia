@@ -19,6 +19,7 @@
 
 static spinlock_t scheduler_lock;
 static wait_queue_t sleep_wq = WAIT_QUEUE_INIT;
+static uint64_t next_sleep_deadline_ns = ~0ULL;
 
 static thread_t* current_threads[CPU_ARCH_MAX_CPUS];
 static thread_t* idle_threads[CPU_ARCH_MAX_CPUS];
@@ -333,6 +334,24 @@ thread_t* thread_clone_user(const thread_t* parent, const registers_t* frame, th
     return t;
 }
 
+static void sleep_deadline_arm(uint64_t deadline_ns) {
+    uint64_t current = __atomic_load_n(&next_sleep_deadline_ns, __ATOMIC_ACQUIRE);
+
+    while (deadline_ns < current) {
+        if (__atomic_compare_exchange_n(&next_sleep_deadline_ns, &current, deadline_ns,
+                                        false, __ATOMIC_ACQ_REL, __ATOMIC_ACQUIRE))
+            return;
+    }
+}
+
+static void wake_expired_sleepers(void) {
+    if (clock_get_ns_time() < __atomic_load_n(&next_sleep_deadline_ns, __ATOMIC_ACQUIRE))
+        return;
+
+    __atomic_store_n(&next_sleep_deadline_ns, ~0ULL, __ATOMIC_SEQ_CST);
+    scheduler_wake_all(&sleep_wq);
+}
+
 registers_t* scheduler_schedule(registers_t* regs) {
     if (context_switch_lock)
         return regs;
@@ -342,8 +361,7 @@ registers_t* scheduler_schedule(registers_t* regs) {
     if (!curr || !regs)
         return regs;
 
-    if (__atomic_load_n(&sleep_wq.head, __ATOMIC_ACQUIRE))
-        scheduler_wake_all(&sleep_wq);
+    wake_expired_sleepers();
 
     unix_itimer_tick();
     unix_futex_tick();
@@ -585,6 +603,7 @@ bool scheduler_sleep_until(uint64_t deadline_ns) {
         uint64_t seq = wait_queue_snapshot(&sleep_wq);
         if (clock_get_ns_time() >= deadline_ns)
             return true;
+        sleep_deadline_arm(deadline_ns);
         if (!scheduler_wait_interruptible(&sleep_wq, seq))
             return false;
     }

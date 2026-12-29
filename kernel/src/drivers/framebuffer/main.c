@@ -46,6 +46,59 @@ static uint32_t cursor_drawn_y = 0;
 static uint32_t cursor_saved_x = 0;
 static uint32_t cursor_saved_y = 0;
 
+static uint32_t batch_depth = 0;
+
+static struct {
+    bool pending;
+    uint32_t left, top, right, bottom;
+} dirty;
+
+static uint32_t bytes_per_pixel(void) {
+    return fb_bpp / 8;
+}
+
+static uint8_t* pixel_at(uint8_t* target, uint32_t x, uint32_t y) {
+    return target + (size_t)y * fb_pitch + (size_t)x * bytes_per_pixel();
+}
+
+static void mark_dirty(uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    if (!dirty.pending) {
+        dirty.pending = true;
+        dirty.left = x;
+        dirty.top = y;
+        dirty.right = x + width;
+        dirty.bottom = y + height;
+        return;
+    }
+
+    if (x < dirty.left)             dirty.left = x;
+    if (y < dirty.top)              dirty.top = y;
+    if (x + width > dirty.right)    dirty.right = x + width;
+    if (y + height > dirty.bottom)  dirty.bottom = y + height;
+}
+
+static void present(uint32_t x, uint32_t y, uint32_t width, uint32_t height) {
+    if (!backbuffer)
+        return;
+
+    if (batch_depth)
+        mark_dirty(x, y, width, height);
+    else
+        framebuffer_flush(x, y, width, height);
+}
+
+void framebuffer_begin_batch(void) {
+    batch_depth++;
+}
+
+void framebuffer_end_batch(void) {
+    if (!batch_depth || --batch_depth || !dirty.pending)
+        return;
+
+    dirty.pending = false;
+    framebuffer_flush(dirty.left, dirty.top, dirty.right - dirty.left, dirty.bottom - dirty.top);
+}
+
 static uint8_t* draw_target(void) {
     return backbuffer ? (uint8_t*)backbuffer : (uint8_t*)fb_addr;
 }
@@ -60,17 +113,29 @@ static uint32_t pixel_color_mask(void) {
          | (((1u << fb_format.blue_size) - 1) << fb_format.blue_shift);
 }
 
-static void store_pixel(uint8_t* target, uint32_t x, uint32_t y, uint32_t color) {
+static void store_pixel(uint8_t* pixel, uint32_t color) {
     if (fb_bpp == 32) {
-        *(uint32_t*)(target + y * fb_pitch + x * 4) = color;
+        *(uint32_t*)pixel = color;
         return;
     }
-
-    uint8_t* pixel = target + y * fb_pitch + x * 3;
 
     pixel[0] = color & 0xFF;
     pixel[1] = (color >> 8) & 0xFF;
     pixel[2] = (color >> 16) & 0xFF;
+}
+
+static void fill_span(uint8_t* row, uint32_t width, uint32_t color) {
+    if (fb_bpp == 32) {
+        uint32_t* pixels = (uint32_t*)row;
+
+        for (uint32_t i = 0; i < width; i++)
+            pixels[i] = color;
+
+        return;
+    }
+
+    for (uint32_t i = 0; i < width; i++)
+        store_pixel(row + i * 3, color);
 }
 
 static void invert_pixel(uint8_t* target, uint32_t x, uint32_t y, uint32_t mask) {
@@ -95,8 +160,7 @@ static void invert_cell(uint32_t x, uint32_t y) {
         for (uint32_t col = 0; col < FONT_WIDTH; col++)
             invert_pixel(target, x + col, y + row, mask);
 
-    if (backbuffer)
-        framebuffer_flush(x, y, FONT_WIDTH, font_height);
+    present(x, y, FONT_WIDTH, font_height);
 }
 
 static bool cell_fits(uint32_t x, uint32_t y) {
@@ -135,11 +199,9 @@ static void fill_rect(uint32_t x, uint32_t y, uint32_t width, uint32_t height, u
     uint8_t* target = draw_target();
 
     for (uint32_t row = 0; row < height; row++)
-        for (uint32_t col = 0; col < width; col++)
-            store_pixel(target, x + col, y + row, color);
+        fill_span(pixel_at(target, x, y + row), width, color);
 
-    if (backbuffer)
-        framebuffer_flush(x, y, width, height);
+    present(x, y, width, height);
 }
 
 static uint32_t cursor_column(void) {
@@ -370,41 +432,10 @@ void framebuffer_flush(uint32_t x, uint32_t y, uint32_t width, uint32_t height) 
     if (y + height > fb_height)
         height = fb_height - y;
 
-    if (fb_bpp == 32) {
-        for (uint32_t row = 0; row < height; row++) {
-            uint32_t* src = (uint32_t*)((uint8_t*)backbuffer + (y + row) * fb_pitch + x * 4);
-            uint32_t* dest = (uint32_t*)((uint8_t*)fb_addr + (y + row) * fb_pitch + x * 4);
+    size_t span = (size_t)width * bytes_per_pixel();
 
-            size_t words = width;
-            size_t words64 = words / 2;
-
-            uint64_t* s64 = (uint64_t*)src;
-            uint64_t* d64 = (uint64_t*)dest;
-
-            for (size_t i = 0; i < words64; i++)
-                d64[i] = s64[i];
-
-            if (words % 2 != 0)
-                dest[words - 1] = src[words - 1];
-        }
-    } else if (fb_bpp == 24) {
-        for (uint32_t row = 0; row < height; row++) {
-            uint8_t* src = (uint8_t*)backbuffer + (y + row) * fb_pitch + x * 3;
-            uint8_t* dest = (uint8_t*)fb_addr + (y + row) * fb_pitch + x * 3;
-
-            size_t bytes = width * 3;
-            size_t bytes64 = bytes / 8;
-
-            uint64_t* s64 = (uint64_t*)src;
-            uint64_t* d64 = (uint64_t*)dest;
-
-            for (size_t i = 0; i < bytes64; i++)
-                d64[i] = s64[i];
-
-            for (size_t i = bytes64 * 8; i < bytes; i++)
-                dest[i] = src[i];
-        }
-    }
+    for (uint32_t row = 0; row < height; row++)
+        memcpy(pixel_at((uint8_t*)fb_addr, x, y + row), pixel_at((uint8_t*)backbuffer, x, y + row), span);
 }
 
 void framebuffer_enable_backbuffer() {
@@ -465,96 +496,36 @@ void framebuffer_scroll() {
     if (font_height > fb_height)
         font_height = fb_height;
 
-    uint32_t bg = 0x000000;
+    if (can_draw()) {
+        uint8_t* target = draw_target();
+        uint32_t kept_rows = fb_height - font_height;
 
-    if (backbuffer) {
-        uint8_t* dest = (uint8_t*)backbuffer;
-        uint8_t* src = (uint8_t*)backbuffer + font_height * fb_pitch;
-        size_t size = (fb_height - font_height) * fb_pitch;
+        memmove(target, pixel_at(target, 0, font_height), (size_t)kept_rows * fb_pitch);
 
-        uint64_t* d64 = (uint64_t*)dest;
-        uint64_t* s64 = (uint64_t*)src;
-        size_t size64 = size / 8;
+        for (uint32_t y = kept_rows; y < fb_height; y++)
+            fill_span(pixel_at(target, 0, y), fb_width, 0x000000);
 
-        for (size_t i = 0; i < size64; i++)
-            d64[i] = s64[i];
-
-        for (size_t i = size64 * 8; i < size; i++)
-            dest[i] = src[i];
-
-        if (fb_bpp == 32) {
-            uint64_t bg64 = ((uint64_t)bg << 32) | bg;
-
-            for (uint32_t y = fb_height - font_height; y < fb_height; y++) {
-                uint32_t* row_ptr = (uint32_t*)((uint8_t*)backbuffer + y * fb_pitch);
-                uint64_t* row_ptr64 = (uint64_t*)row_ptr;
-                size_t width64 = fb_width / 2;
-
-                for (size_t x = 0; x < width64; x++)
-                    row_ptr64[x] = bg64;
-
-                if (fb_width % 2 != 0)
-                    row_ptr[fb_width - 1] = bg;
-            }
-        } else if (fb_bpp == 24) {
-            for (uint32_t y = fb_height - font_height; y < fb_height; y++) {
-                uint8_t* row_ptr = (uint8_t*)backbuffer + y * fb_pitch;
-
-                for (uint32_t x = 0; x < fb_width; x++) {
-                    row_ptr[x * 3] = bg & 0xFF;
-                    row_ptr[x * 3 + 1] = (bg >> 8) & 0xFF;
-                    row_ptr[x * 3 + 2] = (bg >> 16) & 0xFF;
-                }
-            }
-        }
-
-        framebuffer_flush(0, 0, fb_width, fb_height);
-    } else if (!gfx_mode) {
-        uint8_t* dest = (uint8_t*)fb_addr;
-        uint8_t* src = (uint8_t*)fb_addr + font_height * fb_pitch;
-        size_t size = (fb_height - font_height) * fb_pitch;
-
-        uint64_t* d64 = (uint64_t*)dest;
-        uint64_t* s64 = (uint64_t*)src;
-        size_t size64 = size / 8;
-
-        for (size_t i = 0; i < size64; i++)
-            d64[i] = s64[i];
-
-        for (size_t i = size64 * 8; i < size; i++)
-            dest[i] = src[i];
-
-        if (fb_bpp == 32) {
-            uint64_t bg64 = ((uint64_t)bg << 32) | bg;
-
-            for (uint32_t y = fb_height - font_height; y < fb_height; y++) {
-                uint32_t* row_ptr = (uint32_t*)((uint8_t*)fb_addr + y * fb_pitch);
-                uint64_t* row_ptr64 = (uint64_t*)row_ptr;
-                size_t width64 = fb_width / 2;
-
-                for (size_t x = 0; x < width64; x++)
-                    row_ptr64[x] = bg64;
-
-                if (fb_width % 2 != 0)
-                    row_ptr[fb_width - 1] = bg;
-            }
-        } else if (fb_bpp == 24) {
-            for (uint32_t y = fb_height - font_height; y < fb_height; y++) {
-                uint8_t* row_ptr = (uint8_t*)fb_addr + y * fb_pitch;
-
-                for (uint32_t x = 0; x < fb_width; x++) {
-                    row_ptr[x * 3] = bg & 0xFF;
-                    row_ptr[x * 3 + 1] = (bg >> 8) & 0xFF;
-                    row_ptr[x * 3 + 2] = (bg >> 16) & 0xFF;
-                }
-            }
-        }
+        present(0, 0, fb_width, fb_height);
     }
 
     if (cursor_y >= font_height)
         cursor_y -= font_height;
     else
         cursor_y = 0;
+}
+
+static void draw_glyph_row(uint8_t* row, uint8_t bits, uint32_t fg, uint32_t bg) {
+    if (fb_bpp == 32) {
+        uint32_t* pixels = (uint32_t*)row;
+
+        for (uint32_t col = 0; col < FONT_WIDTH; col++)
+            pixels[col] = (bits & (0x80 >> col)) ? fg : bg;
+
+        return;
+    }
+
+    for (uint32_t col = 0; col < FONT_WIDTH; col++)
+        store_pixel(row + col * 3, (bits & (0x80 >> col)) ? fg : bg);
 }
 
 void framebuffer_draw_char(uint32_t x, uint32_t y, char c, uint32_t fg, uint32_t bg) {
@@ -570,59 +541,22 @@ void framebuffer_draw_char(uint32_t x, uint32_t y, char c, uint32_t fg, uint32_t
     if (x + FONT_WIDTH > fb_width || y + font_height > fb_height)
         return;
 
-    if (gfx_mode && !backbuffer)
+    if (!can_draw())
         return;
 
-    uint32_t* target = backbuffer ? backbuffer : fb_addr;
-
-    uint8_t* glyph;
-    bool lsb_first;
-
-    uint32_t glyph_count =
-        (current_font->mode & PSF1_MODE512) ? 512 : 256;
+    uint32_t glyph_count = (current_font->mode & PSF1_MODE512) ? 512 : 256;
 
     if (ch >= glyph_count)
         ch = '?';
 
-    uint8_t* glyph_data =
-        (uint8_t*)current_font + sizeof(psf1_header_t);
+    const uint8_t* glyph = (const uint8_t*)current_font + sizeof(psf1_header_t)
+                         + (uintptr_t)ch * current_font->charsize;
+    uint8_t* target = draw_target();
 
-    glyph = glyph_data + (uintptr_t)ch * current_font->charsize;
+    for (uint32_t row = 0; row < font_height; row++)
+        draw_glyph_row(pixel_at(target, x, y + row), glyph[row], fg, bg);
 
-    lsb_first = false;
-
-    for (uint32_t row = 0; row < font_height; row++) {
-        uint8_t bits = glyph[row];
-
-        for (uint32_t col = 0; col < FONT_WIDTH; col++) {
-            uint8_t bit = lsb_first
-                ? (bits >> col) & 1
-                : (bits >> (7 - col)) & 1;
-
-            uint32_t color = bit ? fg : bg;
-
-            if (fb_bpp == 32) {
-                uint32_t* pixel =
-                    (uint32_t*)((uint8_t*)target +
-                    (y + row) * fb_pitch +
-                    (x + col) * 4);
-
-                *pixel = color;
-            } else if (fb_bpp == 24) {
-                uint8_t* pixel =
-                    (uint8_t*)target +
-                    (y + row) * fb_pitch +
-                    (x + col) * 3;
-
-                pixel[0] = color & 0xFF;
-                pixel[1] = (color >> 8) & 0xFF;
-                pixel[2] = (color >> 16) & 0xFF;
-            }
-        }
-    }
-
-    if (backbuffer)
-        framebuffer_flush(x, y, FONT_WIDTH, font_height);
+    present(x, y, FONT_WIDTH, font_height);
 }
 
 void framebuffer_delchar(void) {

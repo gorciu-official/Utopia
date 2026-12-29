@@ -58,6 +58,7 @@ void arch_early_init() {
     arch_x86_64_pic_remap(0x20, 0x28);
     arch_x86_64_idt_init();
     arch_x86_64_enable_protections();
+    arch_x86_64_setup_pat();
     arch_x86_64_init_syscall();
     lapic_mark_cpu_online();
 }
@@ -87,6 +88,7 @@ void arch_ap_init() {
     arch_x86_64_gdt_init();
     arch_x86_64_idt_init();
     arch_x86_64_enable_protections();
+    arch_x86_64_setup_pat();
     arch_x86_64_init_syscall();
     lapic_mark_cpu_online();
     clock_init_cpu();
