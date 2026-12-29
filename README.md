@@ -18,33 +18,42 @@ Utopia is a (probably good) 64-bit operating system kernel.
 - exposes framebuffer to userspace processes, so you may run some software operating on `/dev/fb0`;
 - kinda modular: supports multiple syscall ABIs and multiple CPU architectures (x86_64, RISC-V 64).
 
-That's it lol. Please note that this is an hobby operating system kernel and probably shouldn't be used for anything other than testing purposes, it also lacks a lot of features.
+> [!IMPORTANT]
+> This is a hobby operating system kernel, so you should use it at your own risk, as it certainly is not ready
+> for production use (just like most hobby OSes out there). At the time of writing this, it contains no disk 
+> drivers, so I do not think your data will get corrupted, but it's always better to be cautious.
 
 ## System requirements
 
-Have a working `x86_64`/`RISC-V 64` machine (kinda).
+Have a working x86_64/RISC-V 64/AArch64 machine (kinda).
 
-Jokes aside but should work everywhere (with a few exceptions of course). Tested on my machine or in QEMU and everything mostly behaves as it should. 
+Jokes aside but should work everywhere (with a few exceptions of course). Tested on my machine or in QEMU and 
+everything mostly behaves as it should. 
 
 ### Support levels
 
-| Architecture    | Boot protocol | Support level | Note                                                                               |
-| --------------- | ------------- | ------------- | ---------------------------------------------------------------------------------- |
-| x86_64          | Limine        | Full          | `-`                                                                                |
-| AArch64 (ARM64) | Limine        | Experimental  | Support for this architecture is being implemented.                                |
-| RISC-V 64       | Limine        | Full          | `-`                                                                                |
+| Architecture    | Boot protocol | Support level | Note                                                     |
+| --------------- | ------------- | ------------- | -------------------------------------------------------- |
+| x86_64          | Limine        | Full          | `-`                                                      |
+| AArch64 (ARM64) | Limine        | Partial       | `-`                                                      |
+| RISC-V 64       | Limine        | Full          | `-`                                                      |
 
 I copied the idea of this table from [here](https://git.evalyngoemer.com/evalynOS/evalynOS).
 
-## Running the project
+## Running the kernel
 
 You can simply [download the latest release from GitHub](https://github.com/gorciu-official/utopia/releases/latest).
 
-If you want to compile the project yourself, refer to the [docs/building.md](docs/building.md) file. If you also want to contribute back, the [docs/contributing.md](docs/contributing.md) file is worth reading too.
+If you want to compile the project yourself, refer to the [docs/building.md](docs/building.md) file. For creation of 
+bootable ISOs, an initramfs is needed, please check [docs/initramfs-building.md](docs/initramfs-building.md). If you 
+also want to contribute back, the [docs/contributing.md](docs/contributing.md) file is worth reading too.
 
 ## Software
 
-The Linux syscall compatibility layer has been found out to be good enough to run some software quite well after literally copy-pasting the files from a Linux host (this process has been automated, check [docs/initramfs-building.md](docs/initramfs-building.md)). That does not mean everything works, but the kernel is being adapted to run more and more software with every release. 
+The Linux syscall compatibility layer has been found out to be good enough to run some software quite well after 
+literally copy-pasting the files from a Linux host (this process has been automated, check 
+[docs/initramfs-building.md](docs/initramfs-building.md)). That does not mean everything works, but the kernel is being 
+adapted to run more and more software with every release. 
 
 Some checked programs and applications are listed here.
 
@@ -69,6 +78,27 @@ Some checked programs and applications are listed here.
 - [gcc](https://www.gnu.org/software/gcc/)
 - [binutils](https://www.gnu.org/software/binutils/)
 - certain parts of [inetutils](https://www.gnu.org/software/inetutils/)
+
+## Hardware
+
+This OS kernel implements drivers for the following hardware:
+
+- PS/2 keyboard
+- serial consoles
+    - UART NS16550A
+    - UART PL011
+    - COM 1 port
+- clock devices
+    - `x86_64`
+        - Invariant TSC 
+        - Local APIC
+        - Programmable Interval Timer 
+    - `riscv64`
+        - SBI-provided timer 
+    - `aarch64`
+        - Generic timer
+
+Apart from this, it uses a framebuffer from the bootloader, so there is a chance your screen will work or something.
 
 ## More screenshots
 
