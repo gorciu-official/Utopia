@@ -5,7 +5,7 @@ static kernel_message_type_t message_type(uacpi_log_level level) {
     switch (level) {
     case UACPI_LOG_ERROR: return KMT_ERROR;
     case UACPI_LOG_WARN:  return KMT_WARNING;
-    case UACPI_LOG_INFO:  return KMT_LOG;
+    case UACPI_LOG_INFO:  return KMT_DEBUG;
     default:              return KMT_DEBUG;
     }
 }
