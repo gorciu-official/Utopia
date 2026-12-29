@@ -1,5 +1,5 @@
 #include <config.h>
-#include <drivers/acpi.h>
+#include <firmware/acpi.h>
 #include <lib/screen.h>
 #include <uacpi/event.h>
 #include <uacpi/uacpi.h>

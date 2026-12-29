@@ -1,4 +1,4 @@
-#include <drivers/acpi.h>
+#include <firmware/acpi.h>
 #include <lib/screen.h>
 #include <uacpi/tables.h>
 #include <uacpi/uacpi.h>

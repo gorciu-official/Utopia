@@ -1,5 +1,5 @@
 #include <arch/common.h>
-#include <drivers/acpi.h>
+#include <firmware/acpi.h>
 #include <exec/scheduler.h>
 #include <lib/spinlock.h>
 #include <mm/pmm.h>

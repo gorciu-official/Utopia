@@ -1,4 +1,4 @@
-#include <drivers/acpi.h>
+#include <firmware/acpi.h>
 #include <arch/common.h>
 #include <exec/scheduler.h>
 #include <lib/screen.h>
