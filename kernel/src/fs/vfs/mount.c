@@ -18,6 +18,33 @@ static uint32_t g_driver_count = 0;
 static filesystem_mount_t* g_mounts[MAX_MOUNTS];
 static uint32_t g_mount_count = 0;
 
+#define RAMFS_MAGIC 0x858458f6ULL
+
+static const struct {
+    const char* type;
+    uint64_t magic;
+} g_fs_magics[] = {
+    { "tmpfs",      0x01021994ULL },
+    { "devtmpfs",   0x01021994ULL },
+    { "devpts",     0x1cd1ULL },
+    { "proc",       0x9fa0ULL },
+    { "sysfs",      0x62656572ULL },
+    { "cgroup",     0x27e0ebULL },
+    { "cgroup2",    0x63677270ULL },
+};
+
+static uint64_t fs_magic(const char* type) {
+    for (uint32_t i = 0; i < countof(g_fs_magics); i++)
+        if (strcmp(g_fs_magics[i].type, type) == 0) return g_fs_magics[i].magic;
+
+    return RAMFS_MAGIC;
+}
+
+uint64_t vfs_mount_magic(const char* path) {
+    filesystem_mount_t* mount = vfs_find_mount(path, 0);
+    return mount ? mount->magic : RAMFS_MAGIC;
+}
+
 static const struct {
     const char* type;
     const char* backing;
@@ -25,7 +52,6 @@ static const struct {
     { "tmpfs",      "ramfs" },
     { "devpts",     "ramfs" },
     { "cgroup",     "ramfs" },
-    { "cgroup2",    "ramfs" },
 };
 
 int vfs_register_driver(filesystem_driver_t* driver) {
@@ -145,6 +171,7 @@ static int mount_driver(const char* type, const char* source, const char* norm, 
     if (!mount) return -VFS_ENOMEM;
 
     mount->fs = driver;
+    mount->magic = fs_magic(type);
 
     int res = driver->mount(mount, source, norm);
     if (res != 0 || !mount->root) {
@@ -210,6 +237,7 @@ int vfs_bind_mount(const char* source, const char* target) {
     mount->fs = src_mount->fs;
     mount->fs_private = src_mount->fs_private;
     mount->root = src;
+    mount->magic = src_mount->magic;
 
     g_mounts[g_mount_count++] = mount;
 

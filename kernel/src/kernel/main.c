@@ -107,6 +107,7 @@ void kmain(common_boot_structure_t* cbs) {
     // init filesystem
     vfs_init();
     vfs_register_driver(&ramfs_driver);
+    vfs_register_driver(&cgroupfs_driver);
     vfs_register_driver(&tarfs_driver);
     devtmpfs_init();
     sysfs_init();

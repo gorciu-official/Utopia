@@ -62,7 +62,7 @@ unix_socket_t* socket_from_fd(process_t* process, int fd, int* error) {
     return sock;
 }
 
-static int read_unix_address(process_t* process, const void* uaddr, uint64_t len, unix_address_t* out) {
+int read_unix_address(process_t* process, const void* uaddr, uint64_t len, unix_address_t* out) {
     if (len <= sizeof(uint16_t) || len > sizeof(struct sockaddr_un)) return -EINVAL;
 
     struct sockaddr_un addr;
@@ -116,6 +116,10 @@ static bool flags_supported(int flags) {
     return (flags & ~(SOCK_CLOEXEC | SOCK_NONBLOCK)) == 0;
 }
 
+static bool unix_type_supported(int type) {
+    return (type & 0xf) == SOCK_STREAM || (type & 0xf) == SOCK_DGRAM;
+}
+
 static int create_inet_socket(process_t* process, int type, int protocol) {
     if ((type & 0xf) != SOCK_DGRAM) return -ESOCKTNOSUPPORT;
     if (!flags_supported(type & ~0xf)) return -EINVAL;
@@ -137,11 +141,11 @@ SYSCALL_DEFINE_LINUX(socket) {
     if ((int)regs->arg1 == AF_INET)
         return SCRC(create_inet_socket(process, type, (int)regs->arg3));
     if ((int)regs->arg1 != AF_UNIX) return SCRC(-EAFNOSUPPORT);
-    if ((type & 0xf) != SOCK_STREAM) return SCRC(-ESOCKTNOSUPPORT);
+    if (!unix_type_supported(type)) return SCRC(-ESOCKTNOSUPPORT);
     if (!flags_supported(type & ~0xf)) return SCRC(-EINVAL);
     if ((int)regs->arg3 != 0) return SCRC(-EPROTONOSUPPORT);
 
-    unix_socket_t* sock = unix_socket_create();
+    unix_socket_t* sock = (type & 0xf) == SOCK_DGRAM ? unix_dgram_create() : unix_socket_create();
     if (!sock) return SCRC(-ENOMEM);
     unix_socket_set_owner(sock, process->pid);
 
@@ -170,13 +174,15 @@ SYSCALL_DEFINE_LINUX(socketpair) {
     int type = (int)regs->arg2;
     int* usockets = (int*)regs->arg4;
     if ((int)regs->arg1 != AF_UNIX) return SCRC(-EAFNOSUPPORT);
-    if ((type & 0xf) != SOCK_STREAM) return SCRC(-ESOCKTNOSUPPORT);
+    if (!unix_type_supported(type)) return SCRC(-ESOCKTNOSUPPORT);
     if (!flags_supported(type & ~0xf)) return SCRC(-EINVAL);
     if (!usockets || !user_range_ok((uint64_t)usockets, 2 * sizeof(int))) return SCRC(-EFAULT);
 
     unix_socket_t* first;
     unix_socket_t* second;
-    int err = unix_socket_pair(&first, &second, process->pid);
+    int err = (type & 0xf) == SOCK_DGRAM
+        ? unix_dgram_pair(&first, &second, process->pid)
+        : unix_socket_pair(&first, &second, process->pid);
     if (err) return SCRC(err);
 
     int fds[2];
@@ -229,6 +235,9 @@ SYSCALL_DEFINE_LINUX(connect) {
     err = read_unix_address(process, (const void*)regs->arg2, regs->arg3, &address);
     if (err) return SCRC(err);
 
+    if (unix_socket_is_datagram(sock))
+        return SCRC(unix_dgram_connect(sock, &address));
+
     return SCRC(unix_socket_connect(sock, &address));
 }
 
@@ -271,6 +280,18 @@ static void* io_buffer(uint64_t len) {
     return len > SOCKET_IO_MAX ? NULL : malloc(len ? len : 1);
 }
 
+static int send_datagram_to(process_t* process, unix_socket_t* sock, const syscall_regs_t* regs,
+                            const void* data) {
+    unix_address_t destination;
+    if (regs->arg5) {
+        int err = read_unix_address(process, (const void*)regs->arg5, regs->arg6, &destination);
+        if (err) return err;
+    }
+
+    return unix_dgram_send(sock, regs->arg5 ? &destination : NULL, data, regs->arg3,
+                           dgram_flags((int)regs->arg4));
+}
+
 SYSCALL_DEFINE_LINUX(sendto) {
     (void)thread;
     if (!process) return SCRC(-EINVAL);
@@ -288,11 +309,31 @@ SYSCALL_DEFINE_LINUX(sendto) {
         return SCRC(-EFAULT);
     }
 
+    if (unix_socket_is_datagram(sock)) {
+        int result = send_datagram_to(process, sock, regs, kbuf);
+        free(kbuf);
+        return SCRC(result);
+    }
+
     vnode_t* node = unix_socket_vnode(sock);
     uint64_t sent = 0;
     err = node->ops->write(node, kbuf, len, 0, &sent);
     free(kbuf);
     return SCRC(err ? err : (int64_t)sent);
+}
+
+static int receive_datagram_from(process_t* process, unix_socket_t* sock, const syscall_regs_t* regs,
+                                 void* kbuf) {
+    int msg_flags = (int)regs->arg4;
+    unix_dgram_info_t info;
+    int copied = unix_dgram_receive(sock, kbuf, regs->arg3, &info, dgram_flags(msg_flags));
+    if (copied < 0) return copied;
+
+    if (copy_to_user(process, (void*)regs->arg2, kbuf, copied) != 0) return -EFAULT;
+    int err = write_unix_address(process, &info.sender, (void*)regs->arg5, (void*)regs->arg6);
+    if (err) return err;
+
+    return msg_flags & MSG_TRUNC ? (int)info.length : copied;
 }
 
 SYSCALL_DEFINE_LINUX(recvfrom) {
@@ -306,6 +347,12 @@ SYSCALL_DEFINE_LINUX(recvfrom) {
     uint64_t len = regs->arg3;
     void* kbuf = io_buffer(len);
     if (!kbuf) return SCRC(-ENOMEM);
+
+    if (unix_socket_is_datagram(sock)) {
+        int result = receive_datagram_from(process, sock, regs, kbuf);
+        free(kbuf);
+        return SCRC(result);
+    }
 
     vnode_t* node = unix_socket_vnode(sock);
     uint64_t received = 0;

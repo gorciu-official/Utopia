@@ -196,6 +196,8 @@ out:
     return SCRC(err);
 }
 
+#define CSIGNAL 0xff
+
 static syscall_result_t do_clone(syscall_regs_t* regs, process_t* process, thread_t* thread, uint64_t flags, uint64_t child_stack, uint64_t ptid, uint64_t ctid, uint64_t tls) {
     if (!process || !thread || !regs->frame) return SCRC(-EINVAL);
 
@@ -220,6 +222,7 @@ static syscall_result_t do_clone(syscall_regs_t* regs, process_t* process, threa
         .set_tls         = (flags & CLONE_SETTLS) != 0,
         .tls             = tls,
         .child_tid_addr  = (flags & CLONE_CHILD_SETTID) && ctid_ok ? ctid : 0,
+        .exit_signal     = (int)(flags & CSIGNAL),
         .parent_tid_addr = (flags & CLONE_PARENT_SETTID) && ptid_ok ? ptid : 0,
         .clear_tid_addr  = (flags & CLONE_CHILD_CLEARTID) && ctid_ok ? ctid : 0,
     };

@@ -53,6 +53,8 @@ static void prepare_delivery(process_t* proc, int sig, const sig_info_t* info, s
 
 sig_disposition_t unix_signal_resolve(process_t* proc, int sig, const sig_info_t* info, sig_delivery_t* out) {
     sig_disposition_t d = unix_signal_disposition(&proc->signals, sig);
+    if (proc->pid == 1 && sig != SIGKILL && proc->signals.actions[sig - 1].handler == SIG_DFL)
+        return SIG_DISP_IGNORE;
     if (d == SIG_DISP_HANDLE)
         prepare_delivery(proc, sig, info, out);
     return d;

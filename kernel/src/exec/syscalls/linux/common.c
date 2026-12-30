@@ -906,6 +906,14 @@ extern SYSCALL_DEFINE_LINUX(epoll_pwait);
 extern SYSCALL_DEFINE_LINUX(timerfd_create);
 extern SYSCALL_DEFINE_LINUX(timerfd_settime);
 extern SYSCALL_DEFINE_LINUX(timerfd_gettime);
+extern SYSCALL_DEFINE_LINUX(signalfd);
+extern SYSCALL_DEFINE_LINUX(signalfd4);
+extern SYSCALL_DEFINE_LINUX(statfs);
+extern SYSCALL_DEFINE_LINUX(inotify_init);
+extern SYSCALL_DEFINE_LINUX(inotify_init1);
+extern SYSCALL_DEFINE_LINUX(inotify_add_watch);
+extern SYSCALL_DEFINE_LINUX(inotify_rm_watch);
+extern SYSCALL_DEFINE_LINUX(fstatfs);
 
 extern SYSCALL_DEFINE_LINUX(socket);
 extern SYSCALL_DEFINE_LINUX(socketpair);
@@ -1042,7 +1050,14 @@ static const syscall_fn_t syscall_linux_table[] = {
     [262] = syscall_linux_newfstatat,
     [270] = syscall_linux_pselect6,
     [281] = syscall_linux_epoll_pwait,
-    [282] = syscall_linux_stub_unimplemented,
+    [282] = syscall_linux_signalfd,
+    [289] = syscall_linux_signalfd4,
+    [137] = syscall_linux_statfs,
+    [253] = syscall_linux_inotify_init,
+    [254] = syscall_linux_inotify_add_watch,
+    [255] = syscall_linux_inotify_rm_watch,
+    [294] = syscall_linux_inotify_init1,
+    [138] = syscall_linux_fstatfs,
     [283] = syscall_linux_timerfd_create,
     [286] = syscall_linux_timerfd_settime,
     [287] = syscall_linux_timerfd_gettime,
@@ -1097,6 +1112,12 @@ static const syscall_fn_t syscall_linux_table[] = {
     [20]  = syscall_linux_epoll_create1,
     [21]  = syscall_linux_epoll_ctl,
     [22]  = syscall_linux_epoll_pwait,
+    [26]  = syscall_linux_inotify_init1,
+    [27]  = syscall_linux_inotify_add_watch,
+    [28]  = syscall_linux_inotify_rm_watch,
+    [43]  = syscall_linux_statfs,
+    [44]  = syscall_linux_fstatfs,
+    [74]  = syscall_linux_signalfd4,
     [85]  = syscall_linux_timerfd_create,
     [86]  = syscall_linux_timerfd_settime,
     [87]  = syscall_linux_timerfd_gettime,

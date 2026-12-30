@@ -22,6 +22,7 @@
 #define SO_ACCEPTCONN 30
 
 #define SOCK_STREAM_TYPE 1
+#define SOCK_DGRAM_TYPE  2
 #define SOCKET_BUFFER_SIZE 212992
 
 struct ucred {
@@ -47,7 +48,10 @@ static int store_int_option(process_t* process, void* uval, void* ulen, int valu
 
 static int get_socket_option(process_t* process, unix_socket_t* sock, int optname, void* uval, void* ulen) {
     switch (optname) {
-    case SO_TYPE:       return store_int_option(process, uval, ulen, SOCK_STREAM_TYPE);
+    case SO_TYPE:
+        return store_int_option(process, uval, ulen,
+                                unix_socket_is_datagram(sock) ? SOCK_DGRAM_TYPE : SOCK_STREAM_TYPE);
+    case SO_PASSCRED:   return store_int_option(process, uval, ulen, unix_socket_passcred(sock));
     case SO_ERROR:      return store_int_option(process, uval, ulen, 0);
     case SO_SNDBUF:
     case SO_RCVBUF:     return store_int_option(process, uval, ulen, SOCKET_BUFFER_SIZE);
@@ -63,8 +67,16 @@ static int get_socket_option(process_t* process, unix_socket_t* sock, int optnam
 
 static bool is_accepted_option(int optname) {
     return optname == SO_REUSEADDR || optname == SO_KEEPALIVE || optname == SO_LINGER
-        || optname == SO_SNDBUF || optname == SO_RCVBUF || optname == SO_REUSEPORT
-        || optname == SO_PASSCRED;
+        || optname == SO_SNDBUF || optname == SO_RCVBUF || optname == SO_REUSEPORT;
+}
+
+static int set_passcred(process_t* process, unix_socket_t* sock, const void* uval, uint32_t length) {
+    int enabled;
+    if (length < sizeof(enabled)) return -EINVAL;
+    if (copy_from_user(process, &enabled, uval, sizeof(enabled)) != 0) return -EFAULT;
+
+    unix_socket_set_passcred(sock, enabled);
+    return 0;
 }
 
 SYSCALL_DEFINE_LINUX(getsockopt) {
@@ -84,7 +96,10 @@ SYSCALL_DEFINE_LINUX(setsockopt) {
     if (!process) return SCRC(-EINVAL);
 
     int err = 0;
-    if (!socket_from_fd(process, (int)regs->arg1, &err)) return SCRC(err);
+    unix_socket_t* sock = socket_from_fd(process, (int)regs->arg1, &err);
+    if (!sock) return SCRC(err);
+    if ((int)regs->arg2 == SOL_SOCKET && (int)regs->arg3 == SO_PASSCRED)
+        return SCRC(set_passcred(process, sock, (const void*)regs->arg4, (uint32_t)regs->arg5));
     if ((int)regs->arg2 != SOL_SOCKET || !is_accepted_option((int)regs->arg3))
         return SCRC(-ENOPROTOOPT);
 

@@ -39,5 +39,8 @@ int vfs_readlink(const char *path, char *buffer, uint64_t size, uint64_t *length
 
 extern filesystem_driver_t ramfs_driver;
 extern filesystem_driver_t tarfs_driver;
+extern filesystem_driver_t cgroupfs_driver;
+
+const vnode_ops_t *ramfs_driver_ops(void);
 
 void tarfs_set_image(const uint8_t* data, uint64_t size);

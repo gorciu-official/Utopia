@@ -29,6 +29,16 @@ static void apply_job_control(process_t* proc, int sig) {
     }
 }
 
+static bool discards_signal(const process_t* proc, int sig) {
+    const signal_state_t* s = &proc->signals;
+
+    if (proc->pid == 1 && sig == SIGKILL) return false;
+    if (proc->main_thread->blocked_signals & SIGBIT(sig)) return false;
+    if (proc->pid == 1 && s->actions[sig - 1].handler <= SIG_IGN) return true;
+
+    return unix_signal_is_ignored(s, sig);
+}
+
 int unix_signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
     if (sig < 0 || sig > SIG_MAX)
         return SIGERR_INVAL;
@@ -44,10 +54,7 @@ int unix_signal_send_locked(process_t* proc, int sig, const sig_info_t* info) {
 
     apply_job_control(proc, sig);
 
-    if (
-        (proc->pid == 1 && sig != SIGKILL && s->actions[sig - 1].handler <= SIG_IGN) ||
-        unix_signal_is_ignored(s, sig)
-    ) return 0;
+    if (discards_signal(proc, sig)) return 0;
 
     // TODO: damn i really need to do some black magic behind the scenes in macros
     //       in lib/extensions.h cuz this is ugly
@@ -137,9 +144,7 @@ bool unix_signal_pending_current(void) {
     return p && (process_thread_must_exit(scheduler_get_current_thread()) || deliverable(&p->signals) != 0);
 }
 
-int unix_signal_dequeue(process_t* p, sig_info_t* out) {
-    signal_state_t* s = &p->signals;
-    sigmask_t avail = deliverable(s);
+static int take_first(signal_state_t* s, sigmask_t avail, sig_info_t* out) {
     if (!avail) return 0;
 
     // some linux magic
@@ -159,4 +164,13 @@ int unix_signal_dequeue(process_t* p, sig_info_t* out) {
     __atomic_fetch_and(&s->pending, ~SIGBIT(sig), __ATOMIC_SEQ_CST);
 
     return sig;
+}
+
+int unix_signal_dequeue(process_t* p, sig_info_t* out) {
+    return take_first(&p->signals, deliverable(&p->signals), out);
+}
+
+int unix_signal_take(process_t* p, sigmask_t wanted, sig_info_t* out) {
+    sigmask_t pending = __atomic_load_n(&p->signals.pending, __ATOMIC_SEQ_CST);
+    return take_first(&p->signals, pending & wanted, out);
 }

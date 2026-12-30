@@ -92,7 +92,7 @@ int unix_socket_listen(unix_socket_t* sock, int backlog) {
     unsigned long flags = unix_lock_irqsave();
     int result = 0;
 
-    if (sock->state != UNIX_STATE_BOUND && sock->state != UNIX_STATE_LISTENING) {
+    if (sock->datagram || (sock->state != UNIX_STATE_BOUND && sock->state != UNIX_STATE_LISTENING)) {
         result = -UNIX_EOPNOTSUPP;
     } else {
         sock->backlog_max = backlog < 1 ? 1 : (backlog > UNIX_BACKLOG_MAX ? UNIX_BACKLOG_MAX : backlog);

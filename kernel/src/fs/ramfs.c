@@ -340,6 +340,10 @@ static vnode_ops_t ramfs_ops = {
     .release = ramfs_release
 };
 
+const vnode_ops_t* ramfs_driver_ops(void) {
+    return &ramfs_ops;
+}
+
 static vnode_t* ramfs_root_to_vnode(ramfs_node_t* root) {
     root->vnode.ops = &ramfs_ops;
     root->vnode.type = VNODE_TYPE_DIR;

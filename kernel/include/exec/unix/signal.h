@@ -147,6 +147,7 @@ void unix_signal_child_exited(struct process* parent, const struct process* chil
 
 bool unix_signal_pending_current(void);
 int unix_signal_dequeue(struct process* proc, sig_info_t* out);
+int unix_signal_take(struct process* proc, sigmask_t wanted, sig_info_t* out);
 
 sig_disposition_t unix_signal_default_disposition(int sig);
 sig_disposition_t unix_signal_disposition(const signal_state_t* s, int sig);

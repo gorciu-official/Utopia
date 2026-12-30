@@ -57,6 +57,18 @@ uint32_t unix_socket_peer_pid(unix_socket_t* sock) {
     return sock->peer_pid;
 }
 
+bool unix_socket_is_datagram(const unix_socket_t* sock) {
+    return sock->datagram;
+}
+
+void unix_socket_set_passcred(unix_socket_t* sock, bool enabled) {
+    sock->passcred = enabled;
+}
+
+bool unix_socket_passcred(const unix_socket_t* sock) {
+    return sock->passcred;
+}
+
 bool unix_socket_is_listening(unix_socket_t* sock) {
     return sock->state == UNIX_STATE_LISTENING;
 }
@@ -80,6 +92,7 @@ static void destroy(unix_socket_t* sock) {
     unix_unlock_irqrestore(flags);
 
     drop_pending_connections(sock);
+    if (sock->datagram) unix_dgram_destroy(sock);
     release_pipe_end(sock->rx);
     release_pipe_end(sock->tx);
     free(sock);
@@ -106,6 +119,16 @@ static int socket_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offs
     (void)offset;
     *bytes_read = 0;
 
+    unix_socket_t* sock = (unix_socket_t*)node;
+    if (sock->datagram) {
+        unix_dgram_info_t info;
+        int result = unix_dgram_receive(sock, buffer, size, &info, (unix_dgram_flags_t){ 0 });
+        if (result < 0) return result;
+
+        *bytes_read = result;
+        return 0;
+    }
+
     vnode_t* rx = load_end(&((unix_socket_t*)node)->rx);
     if (!rx) return -UNIX_ENOTCONN;
     return rx->ops->read(rx, buffer, size, 0, bytes_read);
@@ -114,6 +137,15 @@ static int socket_read(vnode_t* node, void* buffer, uint64_t size, uint64_t offs
 static int socket_write(vnode_t* node, const void* buffer, uint64_t size, uint64_t offset, uint64_t* bytes_written) {
     (void)offset;
     *bytes_written = 0;
+
+    unix_socket_t* sock = (unix_socket_t*)node;
+    if (sock->datagram) {
+        int result = unix_dgram_send(sock, NULL, buffer, size, (unix_dgram_flags_t){ 0 });
+        if (result < 0) return result;
+
+        *bytes_written = result;
+        return 0;
+    }
 
     vnode_t* tx = load_end(&((unix_socket_t*)node)->tx);
     if (!tx) return -UNIX_ENOTCONN;
@@ -136,6 +168,7 @@ static short connection_poll(vnode_t* rx, vnode_t* tx, short events) {
 
 static short socket_poll(vnode_t* node, short events) {
     unix_socket_t* sock = (unix_socket_t*)node;
+    if (sock->datagram) return unix_dgram_poll(sock, events);
 
     vnode_t* rx = load_end(&sock->rx);
     vnode_t* tx = load_end(&sock->tx);

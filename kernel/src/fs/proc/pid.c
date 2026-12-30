@@ -161,6 +161,14 @@ static int show_cmdline(pseudofs_out_t* out, pseudofs_node_t* node) {
     return 0;
 }
 
+static int show_cgroup(pseudofs_out_t* out, pseudofs_node_t* node) {
+    process_info_t info;
+    if (!process_get_info((uint32_t)(uintptr_t)node->ctx, &info)) return -VFS_ENOENT;
+
+    pseudofs_puts(out, "0::/\n");
+    return 0;
+}
+
 static void populate_pid(pseudofs_node_t* node) {
     uint32_t pid;
     if (!parse_pid(node->name, &pid)) return;
@@ -170,6 +178,7 @@ static void populate_pid(pseudofs_node_t* node) {
     pseudofs_add_file(node, "stat", show_stat, 0, (void*)(uintptr_t)pid);
     pseudofs_add_file(node, "statm", show_statm, 0, (void*)(uintptr_t)pid);
     pseudofs_add_file(node, "cmdline", show_cmdline, 0, (void*)(uintptr_t)pid);
+    pseudofs_add_file(node, "cgroup", show_cgroup, 0, (void*)(uintptr_t)pid);
     procfs_register_fd_directory(node, pid);
 }
 

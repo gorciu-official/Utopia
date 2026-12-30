@@ -411,6 +411,8 @@ process_t* process_clone(process_t* parent, thread_t* parent_thread, const struc
     if (!child) return NULL;
     memset(child, 0, sizeof(process_t));
 
+    child->exit_signal = opts->exit_signal;
+
     child->page_table = clone_user_address_space(parent->page_table, stack_lo, USER_STACK_TOP, &child->owned_pages);
     if (!child->page_table) {
         printk(KMT_LOG, "Process", "clone: failed to copy the address space of pid %d", parent->pid);

@@ -63,3 +63,12 @@ unix_socket_t* unix_registry_find_listener(const unix_address_t* address) {
     }
     return NULL;
 }
+
+unix_socket_t* unix_registry_find_datagram(const unix_address_t* address) {
+    for (int i = 0; i < UNIX_MAX_BOUND; i++) {
+        unix_socket_t* sock = bound_sockets[i];
+        if (sock && sock->datagram && address_equal(&sock->local, address))
+            return sock;
+    }
+    return NULL;
+}

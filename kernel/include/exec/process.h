@@ -108,6 +108,7 @@ typedef struct {
     bool     set_tls;
     uint64_t tls;
     uint64_t child_tid_addr;
+    int exit_signal;
     uint64_t parent_tid_addr;
     uint64_t clear_tid_addr;
 } process_clone_opts_t;

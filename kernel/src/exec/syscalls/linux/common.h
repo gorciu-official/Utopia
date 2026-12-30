@@ -206,6 +206,14 @@ struct winsize {
 #define KD_TEXT     0
 #define KD_GRAPHICS 1
 
+#define VT_OPENQRY    0x5600
+#define VT_GETMODE    0x5601
+#define VT_SETMODE    0x5602
+#define VT_GETSTATE   0x5603
+#define VT_RELDISP    0x5605
+#define VT_ACTIVATE   0x5606
+#define VT_WAITACTIVE 0x5607
+
 #define WNOHANG    0x00000001
 #define WUNTRACED  0x00000002
 #define WCONTINUED 0x00000008

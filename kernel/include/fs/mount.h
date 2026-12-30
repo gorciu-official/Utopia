@@ -32,7 +32,10 @@ typedef struct filesystem_mount {
 
     char *target;
     unsigned long flags;
+    uint64_t magic;
 } filesystem_mount_t;
+
+uint64_t vfs_mount_magic(const char *path);
 
 typedef void (*vfs_mount_visitor_t)(const filesystem_mount_t *mount, void *ctx);
 typedef void (*vfs_driver_visitor_t)(const filesystem_driver_t *driver, void *ctx);
