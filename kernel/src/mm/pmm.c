@@ -1,27 +1,11 @@
-#include <types.h>
-#include <constants.h>
+#include <kernel/panic.h>
 #include <mm/pmm.h>
 #include <mm/vmm.h>
-#include <lib/screen.h>
-#include <lib/spinlock.h>
 #include <lib/bug.h>
-#include <arch/common.h>
-
-#if BOOTLOADER == BOOTLOADER_CODE_LIMINE
+#include <lib/spinlock.h>
 #include <boot/limine.h>
-#endif
 
-extern uint8_t _end;
-
-#if BOOTLOADER == BOOTLOADER_CODE_LIMINE
-__attribute__((used, section(".limine_requests")))
-static volatile struct limine_memmap_request memmap_request = {
-    .id = LIMINE_MEMMAP_REQUEST_ID,
-    .revision = 0
-};
-#endif
-
-#define MEMORY_MAP_MAX 256
+#define MEMORY_MAP_MAX_ENTRIES     256
 
 typedef struct heap_block {
     size_t size;
@@ -29,268 +13,182 @@ typedef struct heap_block {
     bool free;
 } heap_block_t;
 
-static heap_block_t* head = NULL;
-static memory_map_entry_t kernel_memory_map[MEMORY_MAP_MAX];
-static uint32_t memory_map_count = 0;
+typedef enum {
+    MEMORY_MAP_USABLE,
+    MEMORY_MAP_RESERVED,
+    MEMORY_MAP_ACPI_RECLAIMABLE,
+    MEMORY_MAP_ACPI_NVS,
+    MEMORY_MAP_BAD_MEMORY
+} memory_map_entry_type_t;
+
+__attribute__((used, section(".limine_requests")))
+static volatile struct limine_memmap_request memmap_request = {
+    .id = LIMINE_MEMMAP_REQUEST_ID,
+    .revision = 0
+};
+
+static memory_map_entry_t memory_map[256];
+static int memory_map_entries = 0;
 static bool pmm_initialized = false;
+static heap_block_t* head = NULL;
 static spinlock_t spin = {0};
 
-bool pmm_is_initialized(void) {
+bool pmm_is_initialized() {
     return pmm_initialized;
 }
 
-void memory_init_base(void) {
+void memory_init_base() {
+    // i decided to init vmm before pretty much anything for some reason,
+    // i'll keep this as it works lol
     vmm_init();
 
     struct limine_memmap_response* response =
         memmap_request.response;
 
-    if (response == NULL) {
-        head = (heap_block_t*)(((uintptr_t)&_end + 4095) & ~4095);
+    if (!response)
+        panic("Refusing to run without bootloader-provided memory map", NULL);
 
-        head->size =
-            (128 * 1024 * 1024) - sizeof(heap_block_t);
+    if (response->entry_count > MEMORY_MAP_MAX_ENTRIES)
+        panic("Bootloader-provided memory map contains too many entries", NULL);
 
-        head->next = NULL;
-        head->free = true;
+    for (uint64_t i = 0; i < response->entry_count; i++) {
+        struct limine_memmap_entry* entry = response->entries[i];
 
-        kernel_memory_map[0].addr =
-            (uintptr_t)head;
+        int type = MEMORY_MAP_RESERVED;
 
-        kernel_memory_map[0].len =
-            head->size;
-
-        kernel_memory_map[0].type = 1;
-
-        memory_map_count = 1;
-        return;
-    }
-
-    memory_map_count = 0;
-
-    for (uint64_t i = 0;
-         i < response->entry_count;
-         i++) {
-
-        struct limine_memmap_entry* entry =
-            response->entries[i];
-
-        if (memory_map_count >= MEMORY_MAP_MAX)
-            break;
-
-        kernel_memory_map[memory_map_count].addr = entry->base;
-        kernel_memory_map[memory_map_count].len = entry->length;
-
-        uint32_t type = 2;
-
-        if (entry->type == LIMINE_MEMMAP_USABLE) {
-            type = 1;
-        } else if (entry->type == LIMINE_MEMMAP_RESERVED) {
-            type = 2;
-        } else if (entry->type == LIMINE_MEMMAP_ACPI_RECLAIMABLE) {
-            type = 3;
-        } else if (entry->type == LIMINE_MEMMAP_ACPI_NVS) {
-            type = 4;
-        } else if (entry->type == LIMINE_MEMMAP_BAD_MEMORY) {
-            type = 5;
+        switch (entry->type) {
+            case LIMINE_MEMMAP_USABLE:               type = MEMORY_MAP_USABLE;             break;
+            case LIMINE_MEMMAP_ACPI_NVS:             type = MEMORY_MAP_ACPI_NVS;           break;
+            case LIMINE_MEMMAP_ACPI_RECLAIMABLE:     type = MEMORY_MAP_ACPI_RECLAIMABLE;   break;
+            case LIMINE_MEMMAP_BAD_MEMORY:           type = MEMORY_MAP_BAD_MEMORY;         break;
+            case LIMINE_MEMMAP_RESERVED: default:    type = MEMORY_MAP_RESERVED;           break;
         }
 
-        kernel_memory_map[memory_map_count].type = type;
+        memory_map[memory_map_entries] = (memory_map_entry_t){
+            .addr = entry->base, .len = entry->length,
+            .type = type
+        };
 
-        memory_map_count++;
+        memory_map_entries++;
     }
 
-    if (response->entry_count > MEMORY_MAP_MAX)
-        printk(KMT_WARNING, "Memory", "Bootloader memory map has %lu entries, only %d kept",
-               (unsigned long)response->entry_count, MEMORY_MAP_MAX);
-
-    // fuck this useless code that was here for grub ;)
-
-    printk(KMT_LOG, "Memory", "Memory map initialized with %d E820 entries", memory_map_count);
+    printk(KMT_DEBUG, "PMM", "Parsed %d entries of bootloader-provided memory map");
 }
 
-void memory_init(void) {
-    uint64_t largest_free_base = 0;
-    uint64_t largest_free_size = 0;
+void memory_init() {
+    // TODO: do utilization of every ram region, not just single largest
+    uint64_t largest_usable_base = 0;
+    uint64_t largest_usable_size = 0;
 
-    for (uint32_t i = 0;
-         i < memory_map_count;
-         i++) {
+    for (int i = 0; i < memory_map_entries; i++) {
+        memory_map_entry_t entry = memory_map[i];
 
-        if (kernel_memory_map[i].type != 1)
-            continue;
-
-        if (kernel_memory_map[i].len >
-            largest_free_size) {
-
-            largest_free_base =
-                kernel_memory_map[i].addr;
-
-            largest_free_size =
-                kernel_memory_map[i].len;
+        if (entry.type != MEMORY_MAP_USABLE) continue;
+        if (entry.len > largest_usable_size) {
+            largest_usable_base = entry.addr;
+            largest_usable_size = entry.len;
         }
     }
 
-    uintptr_t kernel_end =
-        ((uintptr_t)&_end + 4095) & ~4095;
+    if (largest_usable_base == 0 || largest_usable_size == 0)
+        panic("No available RAM regions for allocation", NULL);
 
-    uintptr_t kernel_end_phys =
-        kernel_virt_to_phys((void*)kernel_end);
+    // i assume newer limine revisions do not give kernel & modules as usable ???
 
-    if (largest_free_base < kernel_end_phys &&
-        largest_free_base + largest_free_size >
-            kernel_end_phys) {
-
-        largest_free_size -=
-            kernel_end_phys - largest_free_base;
-
-        largest_free_base =
-            kernel_end_phys;
-    }
-
-    head =
-        (heap_block_t*)phys_to_virt(
-            largest_free_base
-        );
-
-    head->size =
-        largest_free_size -
-        sizeof(heap_block_t);
-
+    head = (heap_block_t*)phys_to_virt(largest_usable_base);
+    head->size = largest_usable_size - sizeof(heap_block_t);
     head->next = NULL;
     head->free = true;
 
-    printk(KMT_DEBUG, "Memory", "Heap initialized at %p with %lu bytes", head, head->size);
-    printk(KMT_DEBUG, "Memory", "Final memory map (%d entries):", memory_map_count);
+    printk(KMT_DEBUG, "PMM", "Using heap at %p (%lu bytes)", head, head->size);
 
-    for (uint32_t i = 0;
-         i < memory_map_count;
-         i++) {
+    printk(KMT_DEBUG, "PMM", "Current memory map (%d entries):", memory_map_entries);
 
-        const char* type_str = "Unknown";
+    for (int i = 0; i < memory_map_entries; i++) {
+        memory_map_entry_t entry = memory_map[i];
 
-        switch (kernel_memory_map[i].type) {
-        case 1: type_str = "Available"; break;
-        case 2: type_str = "Reserved"; break;
-        case 3: type_str = "ACPI Reclaim"; break;
-        case 4: type_str = "NVS"; break;
-        case 5: type_str = "Bad"; break;
-        }
-
-        printk(
-            KMT_DEBUG, "Memory", "e820: [%p - %p] %s (%lu bytes)",
-            kernel_memory_map[i].addr, kernel_memory_map[i].addr + kernel_memory_map[i].len,
-            type_str, kernel_memory_map[i].len
-        );
+        printk(KMT_DEBUG, "PMM", " * [%p-%p] (%lu bytes)", entry.addr, entry.addr + entry.len, entry.len);
     }
 
-    spinlock_init(&spin);
     pmm_initialized = true;
-}
-
-int memory_reserve_range(uint64_t reserve_start, uint64_t reserve_end) {
-    if (reserve_start >= reserve_end)
-        return 0;
-
-    printk(KMT_DEBUG, "Memory", "Reserving region [%p-%p]", reserve_start, reserve_end);
-
-    for (uint32_t i = 0; i < memory_map_count; i++) {
-        if (kernel_memory_map[i].type != 1)
-            continue;
-
-        uint64_t region_start = kernel_memory_map[i].addr;
-        uint64_t region_end =
-            region_start + kernel_memory_map[i].len;
-
-        if (reserve_end <= region_start ||
-            reserve_start >= region_end)
-            continue;
-
-        if (reserve_start <= region_start &&
-            reserve_end >= region_end) {
-
-            kernel_memory_map[i].type = 2;
-            continue;
-        }
-
-        if (reserve_start <= region_start &&
-            reserve_end < region_end) {
-
-            kernel_memory_map[i].addr = reserve_end;
-            kernel_memory_map[i].len =
-                region_end - reserve_end;
-
-            continue;
-        }
-
-        if (reserve_start > region_start &&
-            reserve_end >= region_end) {
-
-            kernel_memory_map[i].len =
-                reserve_start - region_start;
-
-            continue;
-        }
-
-        if (reserve_start > region_start &&
-            reserve_end < region_end) {
-
-            if (memory_map_count >= MEMORY_MAP_MAX) {
-                printk(KMT_LOG, "Memory",
-                       "ERROR: memory map full while reserving [%p - %p]",
-                       reserve_start,
-                       reserve_end);
-                return -1;
-            }
-
-            kernel_memory_map[i].len = reserve_start - region_start;
-            kernel_memory_map[memory_map_count].addr = reserve_end;
-            kernel_memory_map[memory_map_count].len = region_end - reserve_end;
-            kernel_memory_map[memory_map_count].type = 1;
-            memory_map_count++;
-
-            continue;
-        }
-    }
-
-    return 0;
 }
 
 void* malloc(size_t size) {
     if (!pmm_initialized)
-        BUG("Too early use of malloc()");
+        BUG("Too early malloc() use");
 
-    if (size == 0) return NULL;
+    // this shit is implementation specific damn
+    // but still why would you want to do this? this is most certainly
+    // a bug, so let's report it. hope it does not break the black box
+    // rust runtime
+    if (size == 0)
+        BUG("Tried to allocate 0 bytes of memory");
 
+    // we need defer from C29
     uint64_t flags = arch_save_interrupts();
     spinlock_acquire(&spin);
 
-    size = (size + 7) & ~7;
+    size = (size + 7) & ~7; // alignment
 
     void* result = NULL;
     heap_block_t* curr = head;
+
+    // block searching. some notes for me:
+    //
+    // this will never overflow into any reserved memory map region, as we made a big heap
+    //  block in the largest available region and we are now using it as follows:
+    //      - case 1: if size of that block is exactly what we want to allocate then we just
+    //                mark it as used
+    //      - case 2: if it is larger, then we split it
+    //  so generally this is safe, nothing should happen
     while (curr) {
         if (curr->free && curr->size >= size) {
+            // this shit checks whether we can make another heap block, because if yes we
+            // ain't wasting memory and we split the block. minimum memory the next heap block
+            // would have to hold is 16 bytes, 2 ints idk how it should be set, i left it
+            // as it was
             if (curr->size >= size + sizeof(heap_block_t) + 16) {
-                heap_block_t* next = (heap_block_t*)((uint8_t*)curr + sizeof(heap_block_t) + size);
-                next->size = curr->size - size - sizeof(heap_block_t);
-                next->next = curr->next;
+                uint64_t space_of_current_block = sizeof(heap_block_t) + size;
+
+                heap_block_t* next = (heap_block_t*)(
+                    (char*)curr + space_of_current_block
+                );
+
+                next->size = curr->size - space_of_current_block;
                 next->free = true;
 
                 curr->size = size;
                 curr->next = next;
             }
+
             curr->free = false;
-            result = (void*)((uint8_t*)curr + sizeof(heap_block_t));
+
+            result = (char*)curr + sizeof(heap_block_t);
             break;
         }
+
+        // not found, continue searching
         curr = curr->next;
     }
 
     spinlock_release(&spin);
     arch_restore_interrupts(flags);
+
     return result;
 }
+
+void* calloc(size_t num, size_t size) {
+    size_t total_size = num * size;
+    void* ptr = malloc(total_size);
+
+    if (ptr != NULL) {
+        memset(ptr, 0, total_size);
+    }
+
+    return ptr;
+}
+
+// TODO: human rewrite from this point on ::::::::
 
 void memory_get_stats(uint64_t* total_bytes, uint64_t* free_bytes) {
     uint64_t total = 0;
@@ -309,17 +207,6 @@ void memory_get_stats(uint64_t* total_bytes, uint64_t* free_bytes) {
 
     *total_bytes = total;
     *free_bytes = available;
-}
-
-void* calloc(size_t num, size_t size) {
-    size_t total_size = num * size;
-    void* ptr = malloc(total_size);
-
-    if (ptr != NULL) {
-        memset(ptr, 0, total_size);
-    }
-
-    return ptr;
 }
 
 void free(void* ptr) {

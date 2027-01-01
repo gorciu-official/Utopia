@@ -2,8 +2,11 @@
 
 #include <types.h>
 
-void vmm_init(void);
-int memory_reserve_range(uint64_t reserve_start, uint64_t reserve_end);
+typedef struct {
+    uint64_t addr;
+    uint64_t len;
+    uint32_t type;
+} memory_map_entry_t;
 
 void* malloc(size_t size);
 void* calloc(size_t count, size_t size);

@@ -56,16 +56,6 @@ void kmain(common_boot_structure_t* cbs) {
 
     // misc init
     memory_init_base();
-    if (cbs->modules.initramfs_addr != NULL)
-        memory_reserve_range(
-            hhdm_virt_to_phys(cbs->modules.initramfs_addr),
-            hhdm_virt_to_phys(cbs->modules.initramfs_addr) + cbs->modules.initramfs_size
-        );
-    if (cbs->modules.font_addr != NULL)
-        memory_reserve_range(
-            hhdm_virt_to_phys(cbs->modules.font_addr),
-            hhdm_virt_to_phys(cbs->modules.font_addr) + cbs->modules.font_size
-        );
     memory_init();
     framebuffer_enable_backbuffer();
     arch_general_init();
