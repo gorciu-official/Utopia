@@ -16,7 +16,7 @@ int devtmpfs_unregister(const char* path) {
 
 void devtmpfs_init(void) {
     if (pseudofs_init(&devtmpfs, "devtmpfs", PSEUDOFS_USER_DIRS) != 0) {
-        printk(KMT_LOG, "Filesystem", "Failed to allocate devtmpfs root.");
+        printk(KMT_ERROR, "Filesystem", "Failed to allocate devtmpfs root.");
         return;
     }
 

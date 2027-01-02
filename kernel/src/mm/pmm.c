@@ -155,6 +155,7 @@ void* malloc(size_t size) {
                 );
 
                 next->size = curr->size - space_of_current_block;
+                next->next = curr->next;
                 next->free = true;
 
                 curr->size = size;

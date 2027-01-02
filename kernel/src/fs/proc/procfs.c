@@ -27,7 +27,7 @@ int procfs_unregister(const char* path) {
 
 void procfs_init(const char* cmdline) {
     if (pseudofs_init(&procfs, "proc", 0) != 0) {
-        printk(KMT_LOG, "Filesystem", "Failed to allocate procfs root.");
+        printk(KMT_ERROR, "Filesystem", "Failed to allocate procfs root.");
         return;
     }
 

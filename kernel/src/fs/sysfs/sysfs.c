@@ -24,7 +24,7 @@ int sysfs_register_platform_class_device(const char* class_name, const char* dev
 
 void sysfs_init(void) {
     if (pseudofs_init(&sysfs, "sysfs", PSEUDOFS_USER_DIRS) != 0) {
-        printk(KMT_LOG, "Filesystem", "Failed to allocate sysfs root.");
+        printk(KMT_ERROR, "Filesystem", "Failed to allocate sysfs root.");
         return;
     }
 
